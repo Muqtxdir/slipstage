@@ -2,7 +2,8 @@
 
 from slipstage.enums.arch import Arch
 from slipstage.enums.distro import Distro
+from slipstage.enums.package_manager import PackageManager
 from slipstage.enums.registry import Registry
 from slipstage.enums.release import Release
 
-__all__ = ["Arch", "Distro", "Registry", "Release"]
+__all__ = ["Arch", "Distro", "PackageManager", "Registry", "Release"]

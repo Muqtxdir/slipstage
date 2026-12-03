@@ -11,5 +11,4 @@ class Distro(StrEnum):
     DEBIAN = "debian"
     UBUNTU = "ubuntu"
     FEDORA = "fedora"
-    OPENSUSE = "opensuse"
     ARCHLINUX = "archlinux"
