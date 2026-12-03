@@ -1,0 +1,6 @@
+name: Bare
+description: the base, staged
+
+from:
+  distro: ubuntu
+  release: lts
