@@ -7,7 +7,7 @@ from slipstage.enums import Arch, Distro, PackageManager, Registry, Release
 
 class BaseDistro(BaseModel):
     """
-    A distro's bases, as system-images publishes them.
+    A distro's bases, as slipstage/images publishes them.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")

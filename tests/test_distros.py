@@ -20,7 +20,7 @@ ALL_ARCHES = {Arch.AMD64, Arch.ARM64}
     ],
     ids=lambda value: str(value.name) if isinstance(value, BaseDistro) else "",
 )
-def test_what_system_images_publishes(
+def test_what_slipstage_images_publishes(
     distro: BaseDistro,
     releases: set[Release],
     platforms: set[Arch],
@@ -51,8 +51,8 @@ def test_defaults_are_the_common_case() -> None:
 
 
 def test_image_comes_from_the_primary_registry_unless_told() -> None:
-    assert FEDORA.image(Release.LATEST) == "ghcr.io/slipspace-infra/system-images/fedora:latest"
-    assert FEDORA.image(Release.LATEST, Registry.QUAY) == "quay.io/slipspace-infra/system-images/fedora:latest"
+    assert FEDORA.image(Release.LATEST) == "ghcr.io/slipstage/images/fedora:latest"
+    assert FEDORA.image(Release.LATEST, Registry.QUAY) == "quay.io/slipstage/images/fedora:latest"
 
 
 def test_a_distro_publishes_at_least_one_release() -> None:

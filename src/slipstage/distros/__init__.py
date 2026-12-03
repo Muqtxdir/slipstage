@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """
-The distros system-images publishes bases for: one module each, a `BaseDistro` with its own data.
+The distros slipstage/images publishes bases for: one module each, a `BaseDistro` with its own data.
 """
 
 from collections.abc import Mapping

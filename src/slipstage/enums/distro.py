@@ -5,7 +5,7 @@ from enum import StrEnum
 
 class Distro(StrEnum):
     """
-    A distro system-images publishes bases for: `from.distro`. What each publishes is in `slipstage.distros`.
+    A distro slipstage/images publishes bases for: `from.distro`. What each publishes is in `slipstage.distros`.
     """
 
     DEBIAN = "debian"
