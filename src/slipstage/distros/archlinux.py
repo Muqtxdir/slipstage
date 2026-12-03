@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+from typing import Final
+
+from slipstage.distros.base import BaseDistro
+from slipstage.enums import Arch, Distro, PackageManager
+
+ARCHLINUX: Final = BaseDistro(
+    name=Distro.ARCHLINUX,
+    platforms=frozenset({Arch.AMD64}),
+    package_manager=PackageManager.PACMAN,
+    flatpak=True,
+)
