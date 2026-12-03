@@ -1,0 +1,17 @@
+{# systemd-boot and a uki per kernel, by the system's own tools; built on a tmpfs, as bootctl wants a mount point.
+   ls fails if kernel-install made no uki; no efi variables or random seed: those are the machine's, not the image's. #}
+{% set build = "/run/slipstage/esp" %}
+# the esp: systemd-boot and a uki per kernel, in /efi
+FROM system AS esp
+{{ run(
+    [
+        "sh", "-c",
+        "bootctl install --esp-path=" ~ build ~ " --no-variables --random-seed=no"
+        ~ " && kernel-install add-all"
+        ~ " && ls " ~ build ~ "/EFI/Linux/*.efi"
+        ~ " && mkdir -p /efi && cp -a " ~ build ~ "/. /efi/",
+    ],
+    what="esp",
+    env=["SYSTEMD_RELAX_ESP_CHECKS=1", "BOOT_ROOT=" ~ build],
+    mounts=[tmpfs(build, size="2g")],
+) }}

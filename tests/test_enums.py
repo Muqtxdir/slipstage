@@ -4,7 +4,7 @@ from enum import StrEnum
 
 import pytest
 
-from slipstage.enums import Arch, Distro, PackageManager, Registry, Release
+from slipstage.enums import Arch, Distro, Engine, PackageManager, Registry, Release
 
 
 @pytest.mark.parametrize(
@@ -12,6 +12,7 @@ from slipstage.enums import Arch, Distro, PackageManager, Registry, Release
     [
         (Arch, ["amd64", "arm64"]),
         (Distro, ["debian", "ubuntu", "fedora", "archlinux"]),
+        (Engine, ["docker", "podman"]),
         (PackageManager, ["apt", "dnf", "pacman"]),
         (Registry, ["ghcr.io", "quay.io"]),
         (Release, ["lts", "latest", "devel"]),
@@ -46,3 +47,8 @@ def test_arch_names(arch: Arch, systemd: str, platform: str) -> None:
 )
 def test_registry_image(registry: Registry, image: str) -> None:
     assert registry.image("debian:lts") == image
+
+
+@pytest.mark.parametrize(("engine", "option"), [(Engine.DOCKER, "size"), (Engine.PODMAN, "tmpfs-size")])
+def test_engine_tmpfs_size(engine: Engine, option: str) -> None:
+    assert engine.tmpfs_size == option
