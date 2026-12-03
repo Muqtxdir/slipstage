@@ -2,7 +2,7 @@
 """
 `links`: snapcraft-style URLs, each one URL or a list.
 
-In slipspace.yaml:
+In slipstage.yaml:
 
     links:
       website: https://example.com

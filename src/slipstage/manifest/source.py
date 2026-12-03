@@ -2,7 +2,7 @@
 """
 `from`: the base system image.
 
-In slipspace.yaml:
+In slipstage.yaml:
 
     from:
       distro: debian  # debian, ubuntu, fedora or archlinux
