@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""
+`links`: snapcraft-style URLs, each one URL or a list.
+
+In slipspace.yaml:
+
+    links:
+      website: https://example.com
+      source-code: https://github.com/example/os
+      contact: [me@example.com, https://example.com/team]
+"""
+
+from pydantic import EmailStr, Field, HttpUrl, field_validator
+
+from slipstage.manifest.base import Model
+
+
+class Links(Model):
+    """
+    URLs about the system, which installers can show.
+    """
+
+    website: list[HttpUrl] = Field(
+        default_factory=list, min_length=1, description="becomes org.opencontainers.image.url"
+    )
+    source_code: list[HttpUrl] = Field(
+        default_factory=list,
+        min_length=1,
+        alias="source-code",
+        description="becomes org.opencontainers.image.source",
+    )
+    issues: list[HttpUrl] = Field(default_factory=list, min_length=1)
+    contact: list[EmailStr | HttpUrl] = Field(
+        default_factory=list, min_length=1, description="becomes org.opencontainers.image.authors"
+    )
+    changelog: list[HttpUrl] = Field(default_factory=list, min_length=1)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _one_or_many(cls, value: object) -> object:
+        """
+        One URL is a list of one.
+        """
+        return [value] if isinstance(value, str) else value
