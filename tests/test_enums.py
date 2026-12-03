@@ -41,8 +41,8 @@ def test_arch_names(arch: Arch, systemd: str, platform: str) -> None:
 @pytest.mark.parametrize(
     ("registry", "image"),
     [
-        (Registry.GHCR, "ghcr.io/slipspace-infra/system-images/debian:lts"),
-        (Registry.QUAY, "quay.io/slipspace-infra/system-images/debian:lts"),
+        (Registry.GHCR, "ghcr.io/slipstage/images/debian:lts"),
+        (Registry.QUAY, "quay.io/slipstage/images/debian:lts"),
     ],
 )
 def test_registry_image(registry: Registry, image: str) -> None:

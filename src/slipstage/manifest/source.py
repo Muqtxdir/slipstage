@@ -6,7 +6,7 @@ In slipspace.yaml:
 
     from:
       distro: debian  # debian, ubuntu, fedora or archlinux
-      release: lts    # lts, latest or devel: the channels system-images publishes it under
+      release: lts    # lts, latest or devel: the channels slipstage/images publishes it under
 """
 
 from typing import Self, override
@@ -47,7 +47,7 @@ class Source(Model):
     @property
     def base(self) -> BaseDistro:
         """
-        What system-images publishes for the distro.
+        What slipstage/images publishes for the distro.
         """
         return DISTROS[self.distro]
 

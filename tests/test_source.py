@@ -41,5 +41,5 @@ def test_rejects(source: dict[str, str], field: str) -> None:
 
 def test_reference_is_the_image_to_pull() -> None:
     source = Source(distro=Distro.DEBIAN, release=Release.LTS)
-    assert source.reference() == "ghcr.io/slipspace-infra/system-images/debian:lts"
-    assert source.reference(Registry.QUAY) == "quay.io/slipspace-infra/system-images/debian:lts"
+    assert source.reference() == "ghcr.io/slipstage/images/debian:lts"
+    assert source.reference(Registry.QUAY) == "quay.io/slipstage/images/debian:lts"
