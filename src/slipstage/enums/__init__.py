@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+from slipstage.enums.arch import Arch
+from slipstage.enums.distro import Distro
+from slipstage.enums.registry import Registry
+from slipstage.enums.release import Release
+
+__all__ = ["Arch", "Distro", "Registry", "Release"]
