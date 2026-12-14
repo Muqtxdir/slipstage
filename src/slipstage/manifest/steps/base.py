@@ -15,7 +15,7 @@ In slipstage.yaml:
 
 from typing import Annotated
 
-from pydantic import BeforeValidator, Field
+from pydantic import Field
 
 from slipstage.enums import PluginName
 from slipstage.manifest.base import Model
@@ -28,23 +28,9 @@ Lowercase letters, digits and hyphens, up to 63 characters.
 type EnvName = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")]
 
 
-def _scalar_text(value: object) -> object:
-    """
-    Turn a YAML number or boolean back into its text, such as `true` or `1.5`. Other values pass through.
-    """
-    # Check bool first, since bool is a subclass of int
-    match value:
-        case bool():
-            return str(value).lower()
-        case int() | float():
-            return str(value)
-        case _:
-            return value
-
-
-type EnvValue = Annotated[str, BeforeValidator(_scalar_text), Field(pattern=r"^[^\n\r]*$")]
+type EnvValue = Annotated[str, Field(pattern=r"^[^\n\r]*$")]
 """
-A single-line string, number or boolean, stored as text.
+A single line of text.
 """
 
 

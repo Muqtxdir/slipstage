@@ -6,7 +6,6 @@ Errors raised by the SDK, all derived from `SlipstageError`. Front ends decide h
 from slipstage.errors.base import SlipstageError
 from slipstage.errors.engine import EngineError, EngineUnreachableError
 from slipstage.errors.manifest import InvalidManifestError, Loc, ManifestError, Problem
-from slipstage.errors.plugin import PluginError
 from slipstage.errors.stage import BuildError, DiskError, ExportError
 
 __all__ = [
@@ -18,7 +17,6 @@ __all__ = [
     "InvalidManifestError",
     "Loc",
     "ManifestError",
-    "PluginError",
     "Problem",
     "SlipstageError",
 ]

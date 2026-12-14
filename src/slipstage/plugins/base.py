@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-The plugin interface, and the stage and instruction models plugins return.
-
-Plugins describe what runs. `stages/build/render.py` turns that into Containerfile text, so no plugin knows
-the syntax.
+The plugin interface, and the models plugins return. Only `stages/build/render.py` writes Containerfile syntax.
 """
 
 from abc import ABC, abstractmethod

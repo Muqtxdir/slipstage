@@ -6,7 +6,6 @@ The build stage. Builds the manifest's Containerfile as `localhost/slipstage/<sl
 import json
 from collections.abc import AsyncGenerator
 
-from slipstage.stages.build.render import render, stages
 from slipstage.engine.build import build
 from slipstage.engine.client import Connection
 from slipstage.enums import Registry
@@ -14,6 +13,7 @@ from slipstage.errors import BuildError
 from slipstage.manifest import Manifest
 from slipstage.plugins.base import Run
 from slipstage.stages.build.constants import REPOSITORY
+from slipstage.stages.build.render import render, stages
 
 
 def image(manifest: Manifest) -> str:
@@ -32,15 +32,14 @@ def failed_step(message: str, manifest: Manifest) -> str | None:
             if not isinstance(instruction, Run):
                 continue
             command = " ".join(instruction.command)
-            # Podman quotes the command verbatim, and Docker escapes quotes and backslashes the way JSON does. Both
-            # end with a closing quote, so a command can't match a longer one that starts with it
+            # Podman quotes it verbatim, Docker as JSON; the closing quote stops a match on a longer command
             if f'{command}"' in message or json.dumps(command, ensure_ascii=False) in message:
                 return instruction.what
     return None
 
 
 async def run(
-    connection: Connection, manifest: Manifest, *, registry: Registry | None = None, no_cache: bool = False
+    connection: Connection, manifest: Manifest, registry: Registry, *, no_cache: bool = False
 ) -> AsyncGenerator[str]:
     """
     Build the system image and yield its output. A BuildError names the failing step.

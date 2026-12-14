@@ -16,7 +16,6 @@ from pydantic_core import PydanticCustomError
 
 from slipstage.distros import DISTROS, BaseDistro
 from slipstage.enums import Distro, Registry, Release
-from slipstage.errors import InvalidManifestError, Problem
 from slipstage.manifest.base import Model
 
 
@@ -48,29 +47,13 @@ class Source(Model):
     @property
     def base(self) -> BaseDistro:
         """
-        The distro's data.
+        The distro's entry in `slipstage.distros`.
         """
         return DISTROS[self.distro]
 
-    def registry(self, picked: Registry | None = None) -> Registry:
+    def reference(self, registry: Registry) -> str:
         """
-        Return the registry to pull from: `picked` if given, otherwise the distro's default.
-
-        Raises InvalidManifestError if the base isn't published to `picked`.
-        """
-        if picked is None:
-            return self.base.default_registry
-        if picked not in self.base.registries:
-            published = ", ".join(sorted(self.base.registries))
-            problem = Problem(
-                loc=("from",), message=f"{self} isn't published to {picked}; {self.distro} is on {published}"
-            )
-            raise InvalidManifestError([problem])
-        return picked
-
-    def reference(self, registry: Registry | None = None) -> str:
-        """
-        Return the image reference to pull, from `registry` or the distro's default.
+        Return the image reference to pull from `registry`.
         """
         return self.base.image(self.release, registry)
 

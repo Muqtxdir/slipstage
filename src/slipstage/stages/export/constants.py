@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Export stage constants: the seekable zstd frame size and the read size.
+Export stage constants: the seekable zstd frame size, the read size and the file suffix.
 """
 
 from typing import Final

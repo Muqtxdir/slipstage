@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-The disk stage. systemd-repart writes the built system as one GPT disk into a fresh volume.
-
-repart runs in the `systemd-repart` tools container on the host's architecture, outside the Containerfile, with the
-system image mounted read-only. The layout in `repart/*.conf` is the installer's contract and isn't configurable.
+The disk stage: systemd-repart, in its tools container, writes the system image as a GPT disk into a fresh volume.
 """
 
-import io
-import tarfile
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from importlib.resources import files
-from typing import ClassVar, Final
+from typing import ClassVar
 
 from aiodocker import DockerError
 from aiodocker.types import JSONObject
 from pydantic import BaseModel, ByteSize, ConfigDict, TypeAdapter
 
 from slipstage.engine.client import Connection
+from slipstage.engine.tar import pack
 from slipstage.enums import Registry, Tool
 from slipstage.errors import DiskError
 from slipstage.logger import command_output, logger
@@ -31,12 +27,8 @@ class Partition(BaseModel):
     A partition from repart's `--json=short` report.
     """
 
-    type: str
     label: str
     raw_size: ByteSize
-
-
-_REPORT: Final = TypeAdapter(list[Partition])
 
 
 class Disk(BaseModel):
@@ -59,17 +51,15 @@ class Disk(BaseModel):
 
 
 @asynccontextmanager
-async def new(connection: Connection, manifest: Manifest, registry: Registry | None = None) -> AsyncGenerator[Disk]:
+async def new(connection: Connection, manifest: Manifest, registry: Registry) -> AsyncGenerator[Disk]:
     """
-    Pull the tools image and create a fresh volume for the disk.
-
-    The volume is removed on exit, since repart won't overwrite an existing disk.
+    Pull the tools image and create a fresh volume, removed on exit since repart won't overwrite a disk.
     """
-    tools = Tool.SYSTEMD_REPART.image(manifest.from_.registry(registry))
+    tools = Tool.SYSTEMD_REPART.image(registry)
     try:
         logger.info("pulling {}", tools)
         await connection.docker.images.pull(tools)
-        # Untyped in aiodocker 0.27
+        # aiodocker 0.27 doesn't type volumes.create or put_archive
         created = await connection.docker.volumes.create({"Labels": {"slipstage": "disk"}})  # type: ignore[no-untyped-call]
     except DockerError as exc:
         raise DiskError(exc.message) from exc
@@ -111,7 +101,7 @@ async def run(connection: Connection, manifest: Manifest, disk: Disk) -> AsyncGe
     except DockerError as exc:
         raise DiskError(exc.message) from exc
     try:
-        await container.put_archive("/", _definitions())  # type: ignore[no-untyped-call]  # Untyped in aiodocker 0.27
+        await container.put_archive("/", _definitions())  # type: ignore[no-untyped-call]
         await container.start()
         async for line in container.log(stdout=True, stderr=True, follow=True):
             for each in line.splitlines():
@@ -122,7 +112,7 @@ async def run(connection: Connection, manifest: Manifest, disk: Disk) -> AsyncGe
             msg = f"systemd-repart exited with {status['StatusCode']}"
             raise DiskError(msg)
         # stdout holds only the --json=short report. repart logs to stderr
-        partitions = _REPORT.validate_json("".join(await container.log(stdout=True)))
+        partitions = TypeAdapter(list[Partition]).validate_json("".join(await container.log(stdout=True)))
     except DockerError as exc:
         raise DiskError(exc.message) from exc
     finally:
@@ -134,16 +124,10 @@ async def run(connection: Connection, manifest: Manifest, disk: Disk) -> AsyncGe
 
 def _definitions() -> bytes:
     """
-    Pack repart/*.conf into a tar for the archive API, under `DEFINITIONS`, which the tools image lacks.
+    Pack repart/*.conf into a tar under `DEFINITIONS`, which the tools image lacks.
     """
-    buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w", format=tarfile.USTAR_FORMAT) as tar:
-        for definition in (files(__name__) / "repart").iterdir():
-            data = definition.read_bytes()
-            info = tarfile.TarInfo(f"{DEFINITIONS.lstrip('/')}/{definition.name}")
-            info.size = len(data)
-            tar.addfile(info, io.BytesIO(data))
-    return buffer.getvalue()
+    prefix = DEFINITIONS.lstrip("/")
+    return pack({f"{prefix}/{each.name}": each.read_bytes() for each in (files(__name__) / "repart").iterdir()})
 
 
 __all__ = ["Disk", "new", "run"]

@@ -4,58 +4,40 @@ Build a Containerfile through the engine's `/build` API. The same request works 
 """
 
 import base64
-import io
-import tarfile
 from collections.abc import AsyncGenerator
-from typing import Final
 
 from aiodocker import DockerError
 from aiodocker.jsonstream import json_stream_stream
 
+from slipstage.engine import api
 from slipstage.engine.buildkit.control_pb2 import StatusResponse
 from slipstage.engine.client import Connection
+from slipstage.engine.tar import pack
 from slipstage.errors import BuildError
 from slipstage.logger import command_output, logger
-
-# The only file in the build context, and the name the build reads it by
-_CONTAINERFILE: Final = "Containerfile"
-
-# Each engine ignores the other's parameters, so one request works on both.
-# version=2 selects BuildKit on Docker. Podman always builds with buildah.
-# pull=1 pulls base images again every time, because tags like :latest move.
-# jobs=0 lets Podman build every ready stage in parallel.
-# rm and forcerm make buildah remove its working containers, even after a failed build.
-_PARAMETERS: Final = {
-    "version": "2",
-    "pull": "1",
-    "jobs": "0",
-    "rm": "1",
-    "forcerm": "1",
-    "dockerfile": _CONTAINERFILE,
-}
 
 
 async def build(connection: Connection, containerfile: str, tag: str, *, no_cache: bool = False) -> AsyncGenerator[str]:
     """
-    Build `containerfile` as `tag` and yield its output line by line.
-
-    Each step is yielded as it starts, followed by its RUN output. Podman sends buildah's text and Docker sends
-    BuildKit progress, which is decoded here. Raises BuildError if the build fails.
+    Build `containerfile` as `tag`, yielding each step as it starts and then its output. Raises BuildError.
     """
-    parameters = {**_PARAMETERS, "t": tag, "nocache": "1" if no_cache else "0"}
+    # Each engine ignores the other's parameters, so one request works on both
+    parameters = {
+        "version": "2",  # BuildKit on Docker; Podman always uses buildah
+        "pull": "1",  # tags like :latest move
+        "jobs": "0",  # Podman builds every ready stage in parallel
+        "rm": "1",
+        "forcerm": "1",  # buildah removes its containers even after a failure
+        "dockerfile": "Containerfile",
+        "t": tag,
+        "nocache": "1" if no_cache else "0",
+    }
     logger.info("building {} with {}", tag, connection.engine)
     logger.debug("build parameters: {}", parameters)
     # BuildKit resends a step whenever it changes, so each name is shown only once
     started: set[str] = set()
     try:
-        # aiodocker's images.build() can't pass version or jobs, so send the request directly
-        async with connection.docker._query(
-            "build",
-            "POST",
-            params=parameters,
-            data=_context(containerfile),
-            headers={"content-type": "application/x-tar"},
-        ) as response:
+        async with api.build(connection, parameters, pack({"Containerfile": containerfile.encode()})) as response:
             # Build errors arrive in the stream of a 200 response, and json_stream_stream raises DockerStreamError
             async for message in json_stream_stream(response):
                 match message:
@@ -85,16 +67,3 @@ def _progress(status: StatusResponse, started: set[str]) -> list[str]:
     for log in status.logs:
         lines += log.msg.decode(errors="replace").splitlines()
     return lines
-
-
-def _context(containerfile: str) -> bytes:
-    """
-    Return the build context: a ustar tar holding only the Containerfile. Both engines misread tarfile's default.
-    """
-    data = containerfile.encode()
-    info = tarfile.TarInfo(_CONTAINERFILE)
-    info.size = len(data)
-    buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w", format=tarfile.USTAR_FORMAT) as tar:
-        tar.addfile(info, io.BytesIO(data))
-    return buffer.getvalue()

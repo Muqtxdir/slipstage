@@ -20,7 +20,12 @@ class Settings(BaseSettings):
 
     debug: bool = Field(default=False, description="DEBUG logs on the console")
     engine: Engine = Field(default=Engine.PODMAN, description="the container engine to build with")
-    engine_url: str | None = Field(default=None, description="the engine's endpoint, if not the default one")
+    # A pattern, not AnyUrl: AnyUrl rewrites npipe:////./pipe/<name> and loses the pipe
+    engine_url: str | None = Field(
+        default=None,
+        pattern=r"^(unix|npipe|tcp|http|https|ssh)://",
+        description="the engine's endpoint, if not the default one",
+    )
     registry: Registry = Field(default=Registry.GHCR, description="where bases and tools come from")
     no_cache: bool = Field(default=False, description="run every step again, ignoring what earlier builds kept")
     output: Path = Field(default=Path("out"), description="where the disk image is written")

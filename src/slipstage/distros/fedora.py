@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Fedora bases. They use dnf, package snapd and have no lts release.
+Fedora bases. They use dnf, package snapd, need the /snap link and have no lts release.
 """
 
 from typing import Final
@@ -13,5 +13,6 @@ FEDORA: Final = BaseDistro(
     releases=frozenset({Release.LATEST, Release.DEVEL}),
     package_manager=PackageManager.DNF,
     snapd=True,
+    snap_link=True,
     flatpak=True,
 )

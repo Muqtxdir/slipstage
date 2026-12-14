@@ -6,8 +6,8 @@ The snap plugin, which seeds snaps for snapd to install on first boot.
 from collections.abc import Iterator, Mapping, Sequence
 from typing import ClassVar, override
 
-from slipstage.enums import Distro, PackageManager, PluginName, Tool
-from slipstage.errors import PluginError, Problem
+from slipstage.enums import PackageManager, PluginName, Tool
+from slipstage.errors import Problem
 from slipstage.manifest import Manifest, Step
 from slipstage.plugins import apt, dnf, pacman
 from slipstage.plugins.base import SYSTEM, Copy, Instruction, Mount, Plugin, Run, Stage, step_loc
@@ -15,9 +15,7 @@ from slipstage.plugins.base import SYSTEM, Copy, Instruction, Mount, Plugin, Run
 
 class SnapPlugin(Plugin):
     """
-    Seeds all snap steps with a single `snap prepare-image` in a dedicated stage.
-
-    The steps' environments are merged for that command, so steps that set the same variable must agree.
+    Seeds every snap step with one `snap prepare-image` in its own stage, so the steps' environments must agree.
     """
 
     name: ClassVar[PluginName] = PluginName.SNAP
@@ -50,8 +48,7 @@ class SnapPlugin(Plugin):
             # slipstage.yaml writes a channel as name//channel, and prepare-image expects name=channel
             snaps += [f"--snap={snap.replace('//', '=', 1)}" for snap in step.packages]
             environment |= step.environment
-        # All steps go into one prepare-image, because a second run would replace the first's seed.yaml. Downloads
-        # stay in a cache mount, so the stage holds the seed without the snap files
+        # One prepare-image for every step, since a second would replace seed.yaml. Downloads stay in the cache
         prepare = Run(
             what=", ".join(f"build.{name}" for name in steps),
             argv=[
@@ -66,7 +63,7 @@ class SnapPlugin(Plugin):
             env=environment,
             mounts=[Mount(target=f"/out{self.seed}/snaps", cache=self.downloads(manifest))],
         )
-        # A tools image with a plain FROM, so it runs natively
+        # A tools image: the renderer pins it to the build host's platform, so it runs natively
         return Stage(
             name=self.stage,
             from_=Tool.SNAP_PREPARE_IMAGE,
@@ -79,9 +76,9 @@ class SnapPlugin(Plugin):
         instructions: list[Instruction] = [
             self.install(manifest, ["snapd"], what="snapd: installs the seeded snaps on first boot", stage=SYSTEM)
         ]
-        if manifest.from_.distro is Distro.FEDORA:
+        if manifest.from_.base.snap_link:
             link = ["ln", "-sfn", "/var/lib/snapd/snap", "/snap"]
-            instructions.append(Run(what="snapd on fedora: classic snaps need /snap", argv=link))
+            instructions.append(Run(what=f"snapd on {manifest.from_.distro}: classic snaps need /snap", argv=link))
         # Copy the seed, then the snap files seed.yaml lists, from the download cache
         downloads = "/run/slipstage/snap-cache"
         copy = (
@@ -109,10 +106,6 @@ class SnapPlugin(Plugin):
         """
         Return a RUN that installs `packages` in `stage` with the base's package manager.
         """
-        # check() already rejects this, but a manifest may skip the check
-        if not manifest.from_.base.snapd:
-            msg = f"no snaps on {manifest.from_.distro}: it doesn't package snapd"
-            raise PluginError(msg)
         match manifest.from_.base.package_manager:
             case PackageManager.APT:
                 return apt.install(manifest, packages, what, stage)

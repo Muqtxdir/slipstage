@@ -32,9 +32,7 @@ class Connection(BaseModel):
 @asynccontextmanager
 async def connect(engine: Engine, url: str | None = None) -> AsyncGenerator[Connection]:
     """
-    Connect to `engine` at `url`, or at its default endpoint, and close the connection on exit.
-
-    Raises EngineUnreachableError if nothing answers and EngineError if a different engine answers.
+    Connect to `engine` at `url` or its default. Raises EngineUnreachableError, or EngineError if another answers.
     """
     if url is None and engine is Engine.PODMAN:
         url = await podman_url()
@@ -57,8 +55,7 @@ def _client(engine: Engine, url: str | None) -> Docker:
     Create the aiodocker client. Without a URL, Docker falls back to the rootless socket.
     """
     try:
-        # aiodocker finds Docker the way the docker CLI does: DOCKER_HOST, the current context, then the rootful
-        # socket
+        # Like the docker CLI: DOCKER_HOST, the current context, then the rootful socket
         return Docker(url=url)
     except DockerContextError as exc:
         msg = f"docker's current context is broken: {exc.message}"

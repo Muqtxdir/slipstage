@@ -12,9 +12,6 @@ class BuildError(SlipstageError):
     """
 
     def __init__(self, message: str, step: str | None = None) -> None:
-        """
-        Prefix the message with the step name, if there is one.
-        """
         super().__init__(f"{step}: {message}" if step else message)
         self.step = step
 

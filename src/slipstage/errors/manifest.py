@@ -57,9 +57,6 @@ class InvalidManifestError(ManifestError):
     """
 
     def __init__(self, problems: Iterable[Problem], source: Path | None = None) -> None:
-        """
-        Store the problems. `source` is the file they came from.
-        """
         self.problems = tuple(problems)
         self.source = source
         name = source.name if source else "slipstage.yaml"

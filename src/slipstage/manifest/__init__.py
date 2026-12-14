@@ -6,7 +6,7 @@ In slipstage.yaml:
 
     name: zarya
     description: a desktop
-    version: "1.0"
+    version: 1.0
     license: GPL-3.0-or-later
     from:
       distro: debian
@@ -21,7 +21,7 @@ In slipstage.yaml:
 
 import re
 from functools import cached_property
-from typing import Annotated, Final, Self
+from typing import Annotated, Self
 
 from license_expression import ExpressionError, get_spdx_licensing
 from pydantic import AfterValidator, Field, ValidationError, model_validator
@@ -63,10 +63,11 @@ class Manifest(Model):
 
     # Require a letter or digit so the name always has a slug
     name: str = Field(max_length=100, pattern=r"[A-Za-z0-9]")
-    version: str | None = Field(default=None, max_length=64, description="becomes org.opencontainers.image.version")
-    summary: str | None = Field(default=None, max_length=79, description="one line")
+    version: str | None = Field(
+        default=None, min_length=1, max_length=64, description="becomes org.opencontainers.image.version"
+    )
+    summary: str | None = Field(default=None, min_length=1, max_length=79, description="one line")
     description: str = Field(description="becomes org.opencontainers.image.description")
-    # Field can't hold a validator, so Annotated carries it
     license: Annotated[str, AfterValidator(_spdx)] | None = Field(
         default=None, description="becomes org.opencontainers.image.licenses"
     )
@@ -108,8 +109,8 @@ class Manifest(Model):
         Parse and validate a manifest. Raises InvalidManifestError listing every problem.
         """
         try:
-            # The C loader reads YAML 1.1, where `yes` and `on` are booleans, so use the pure one
-            document = YAML(typ="safe", pure=True).load(text)
+            # Every scalar as the text written, so `1.10` stays `1.10` and `yes` stays `yes`
+            document = YAML(typ="base").load(text)
         except YAMLError as exc:
             raise InvalidManifestError([_yaml_problem(exc)]) from exc
         try:
@@ -128,21 +129,14 @@ def _yaml_problem(exc: YAMLError) -> Problem:
     return Problem(loc=(), message=str(exc))
 
 
-_PLUGINS: Final = ", ".join(PluginName)
-# Labels pydantic adds to a location, such as `[key]` or a union member like `function-wrap[wrap_val()]`
-_LABEL: Final = re.compile(r"[\w-]*\[.*\]")
-
-
 def _problems(exc: ValidationError) -> list[Problem]:
     """
-    Convert pydantic errors to problems at YAML paths.
-
-    An unknown plugin gets its own message, since pydantic's lists the tags as enum reprs.
+    Convert pydantic errors to problems at YAML paths. pydantic lists plugin tags as enum reprs, so reword that one.
     """
     return [
         Problem(
             loc=_yaml_loc(error["loc"]),
-            message=f"plugin {error['ctx']['tag']!r} is not one of {_PLUGINS}"
+            message=f"plugin {error['ctx']['tag']!r} is not one of {', '.join(PluginName)}"
             if error["type"] == "union_tag_invalid"
             else error["msg"],
         )
@@ -154,7 +148,8 @@ def _yaml_loc(loc: Loc) -> Loc:
     """
     Convert a pydantic location to a YAML path, dropping pydantic's labels and a step's plugin tag.
     """
-    out = [step for step in loc if not (isinstance(step, str) and _LABEL.fullmatch(step))]
+    # Drop labels pydantic adds, such as `[key]` or `function-wrap[wrap_val()]`
+    out = [step for step in loc if not (isinstance(step, str) and re.fullmatch(r"[\w-]*\[.*\]", step))]
     match out:
         case ["build", name, str(plugin), *rest] if plugin in PluginName:
             return ("build", name, *rest)

@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-The export stage. Streams the disk out of its volume into `<slug>.raw.zst`, in seekable zstd, on the host.
-
-The archive API sends the whole disk because its tar isn't sparse, so the disk is compressed as it arrives and
-never lands on the host uncompressed.
+The export stage: streams the disk from its volume into `<slug>.raw.zst` on the host, compressed as it arrives.
 """
 
 import asyncio
@@ -20,6 +17,7 @@ from aiohttp import StreamReader
 from pydantic import BaseModel, ByteSize, ConfigDict, Field
 from pyzstd import SeekableZstdFile
 
+from slipstage.engine import api
 from slipstage.engine.client import Connection
 from slipstage.errors import ExportError
 from slipstage.logger import logger
@@ -53,10 +51,7 @@ async def run(connection: Connection, manifest: Manifest, disk: Disk, directory:
     try:
         container = await connection.docker.containers.create(config)
         try:
-            # aiodocker's get_archive() reads the whole tar into memory, so stream the request directly
-            async with connection.docker._query(
-                f"containers/{container.id}/archive", "GET", params={"path": disk.path}
-            ) as response:
+            async with api.archive(connection, container.id, disk.path) as response:
                 try:
                     body = _Body(response.content, asyncio.get_running_loop())
                     exported = await asyncio.to_thread(_write, body, path)

@@ -40,16 +40,19 @@ line-length = 120
 extend-exclude = ["src/slipstage/engine/buildkit/*_pb2.py", "src/slipstage/engine/buildkit/*_pb2.pyi"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "ASYNC", "PTH", "TRY", "EM", "PL", "D", "N"]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "ASYNC", "PTH", "TRY", "EM", "PL", "D", "N", "SLF"]
 # style choice: a docstring's quotes go on their own lines, the text between them (D213, not D212 or D200)
 extend-select = ["D213"]
-ignore = ["D200", "D212"]
+# magic methods and __init__ say what they do by name
+ignore = ["D200", "D212", "D105", "D107"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D", "PLR2004"]
+# the only place allowed to use aiodocker's private Docker._query
+"src/slipstage/engine/api.py" = ["SLF001"]
 
 [tool.mypy]
 python_version = "3.12"
