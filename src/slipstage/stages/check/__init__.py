@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+The check stage. Finds and validates the manifest, then applies every plugin's rules. Needs no engine.
+"""
+
+from pathlib import Path
+
+from slipstage.errors import InvalidManifestError, ManifestError
+from slipstage.logger import logger
+from slipstage.manifest import Manifest
+from slipstage.plugins import in_use
+from slipstage.stages.check.constants import MANIFEST_NAMES
+
+
+def find_manifest(directory: Path) -> Path:
+    """
+    Return the slipstage.yaml or slipstage.yml in `directory`. Raises ManifestError if there is neither or both.
+    """
+    found = [path for name in MANIFEST_NAMES if (path := directory / name).is_file()]
+    if not found:
+        msg = f"no {' or '.join(MANIFEST_NAMES)} in {directory}"
+        raise ManifestError(msg)
+    if len(found) > 1:
+        msg = f"both {' and '.join(MANIFEST_NAMES)} in {directory}: keep one"
+        raise ManifestError(msg)
+    return found[0]
+
+
+def load(path: Path) -> Manifest:
+    """
+    Read and validate a manifest file.
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        msg = f"can't read {path}: {exc}"
+        raise ManifestError(msg) from exc
+    try:
+        return Manifest.from_yaml(text)
+    except InvalidManifestError as exc:
+        raise InvalidManifestError(exc.problems, source=path) from exc
+
+
+def check(manifest: Manifest, source: Path) -> None:
+    """
+    Apply every plugin's rules to a manifest.
+    """
+    problems = [problem for plugin, steps in in_use(manifest) for problem in plugin.check(manifest, steps)]
+    if problems:
+        raise InvalidManifestError(problems, source=source)
+
+
+def run(directory: Path) -> tuple[Path, Manifest]:
+    """
+    Run the check stage on a project directory. Returns the manifest's path and the checked manifest.
+    """
+    path = find_manifest(directory)
+    logger.debug("reading {}", path)
+    manifest = load(path)
+    check(manifest, source=path)
+    logger.info(
+        "checked {}: {} on {} {} for {}, {} steps",
+        path,
+        manifest.name,
+        manifest.from_.distro,
+        manifest.from_.release,
+        manifest.arch,
+        len(manifest.build),
+    )
+    return path, manifest
