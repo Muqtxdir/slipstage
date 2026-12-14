@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-pacman steps: packages and groups, on Arch Linux.
+pacman steps install packages and groups on Arch Linux.
 
 In slipstage.yaml:
 
@@ -22,7 +22,7 @@ from slipstage.manifest.steps.base import Step
 
 class PacmanStep(Step):
     """
-    Packages and groups `pacman -S` installs.
+    Packages and groups to install with pacman.
     """
 
     plugin: Literal[PluginName.PACMAN]

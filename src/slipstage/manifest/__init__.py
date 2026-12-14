@@ -1,6 +1,22 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-The manifest: one slipstage.yaml, one system on one base, one artifact. Its pieces are one module each.
+The manifest model, read from slipstage.yaml. It describes one system built on one base.
+
+In slipstage.yaml:
+
+    name: zarya
+    description: a desktop
+    version: "1.0"
+    license: GPL-3.0-or-later
+    from:
+      distro: debian
+      release: lts
+    arch: amd64
+    build:
+      tools:
+        plugin: apt
+        packages:
+          - git
 """
 
 import re
@@ -15,17 +31,21 @@ from ruamel.yaml.error import MarkedYAMLError, YAMLError
 from slugify import slugify
 
 from slipstage.enums import Arch, PluginName
-from slipstage.errors import InvalidManifestError, Problem
+from slipstage.errors import InvalidManifestError, Loc, Problem
 from slipstage.manifest.base import Model
-from slipstage.manifest.build import Build
 from slipstage.manifest.links import Links
 from slipstage.manifest.source import Source
-from slipstage.manifest.steps import AnyStep, AptStep, DnfStep, FlatpakStep, SnapStep, Step
+from slipstage.manifest.steps import AnyStep, AptStep, DnfStep, FlatpakStep, PacmanStep, SnapStep, Step, StepName
+
+type Build = dict[StepName, AnyStep]
+"""
+Named steps, in document order. Each plugin runs its steps in this order.
+"""
 
 
 def _spdx(expression: str) -> str:
     """
-    An SPDX license expression, normalised: `gpl-3.0-or-later` becomes `GPL-3.0-or-later`.
+    Validate and normalise an SPDX license expression, so `gpl-3.0-or-later` becomes `GPL-3.0-or-later`.
     """
     try:
         parsed = get_spdx_licensing().parse(expression, validate=True, strict=True)
@@ -38,27 +58,27 @@ def _spdx(expression: str) -> str:
 
 class Manifest(Model):
     """
-    One slipstage.yaml: what the system is, the base it's built on and the steps installed on it.
+    A parsed slipstage.yaml, describing the system, its base and its steps.
     """
 
-    # at least one letter or digit, so it always has a slug
+    # Require a letter or digit so the name always has a slug
     name: str = Field(max_length=100, pattern=r"[A-Za-z0-9]")
     version: str | None = Field(default=None, max_length=64, description="becomes org.opencontainers.image.version")
     summary: str | None = Field(default=None, max_length=79, description="one line")
     description: str = Field(description="becomes org.opencontainers.image.description")
-    # a validator has no place in Field: Annotated carries it
+    # Field can't hold a validator, so Annotated carries it
     license: Annotated[str, AfterValidator(_spdx)] | None = Field(
         default=None, description="becomes org.opencontainers.image.licenses"
     )
     links: Links = Field(default_factory=Links)
     from_: Source = Field(alias="from")
     arch: Arch = Arch.AMD64
-    build: Build = Field(default_factory=dict, description="named steps; none means just the base")
+    build: Build = Field(default_factory=dict, description="named steps, or none to build just the base")
 
     @model_validator(mode="after")
     def _found(self) -> Self:
         """
-        Only bases slipstage/images has an image for: `from` checks the release, this the arch.
+        Reject an arch the base isn't built for. `Source` checks the release.
         """
         platforms = self.from_.base.platforms
         if self.arch not in platforms:
@@ -72,23 +92,23 @@ class Manifest(Model):
     @cached_property
     def slug(self) -> str:
         """
-        The name in lowercase ASCII letters, digits and -, for file and image names.
+        The name as lowercase ASCII letters, digits and hyphens, for file and image names.
         """
         return slugify(self.name)
 
     def steps_of(self, plugin: PluginName) -> dict[str, Step]:
         """
-        The steps `plugin` installs, in document order.
+        Return the steps for `plugin`, in document order.
         """
         return {name: step for name, step in self.build.items() if step.plugin is plugin}
 
     @classmethod
     def from_yaml(cls, text: str) -> Self:
         """
-        Parse and validate a manifest; raises InvalidManifestError with every problem.
+        Parse and validate a manifest. Raises InvalidManifestError listing every problem.
         """
         try:
-            # pure: the C loader reads YAML 1.1, where `yes` and `on` are booleans. duplicate keys are rejected.
+            # The C loader reads YAML 1.1, where `yes` and `on` are booleans, so use the pure one
             document = YAML(typ="safe", pure=True).load(text)
         except YAMLError as exc:
             raise InvalidManifestError([_yaml_problem(exc)]) from exc
@@ -100,7 +120,7 @@ class Manifest(Model):
 
 def _yaml_problem(exc: YAMLError) -> Problem:
     """
-    A YAML syntax error, at its line and column when ruamel knows them.
+    Turn a YAML syntax error into a problem, with its line and column when ruamel has them.
     """
     if isinstance(exc, MarkedYAMLError) and exc.problem and exc.problem_mark:
         mark = exc.problem_mark
@@ -109,13 +129,15 @@ def _yaml_problem(exc: YAMLError) -> Problem:
 
 
 _PLUGINS: Final = ", ".join(PluginName)
-# pydantic's labels in a location: `[key]`, and the union member tried, like `function-wrap[wrap_val()]`
+# Labels pydantic adds to a location, such as `[key]` or a union member like `function-wrap[wrap_val()]`
 _LABEL: Final = re.compile(r"[\w-]*\[.*\]")
 
 
 def _problems(exc: ValidationError) -> list[Problem]:
     """
-    Pydantic's errors at YAML paths, in pydantic's words but for an unknown plugin: it lists the tags as enum reprs.
+    Convert pydantic errors to problems at YAML paths.
+
+    An unknown plugin gets its own message, since pydantic's lists the tags as enum reprs.
     """
     return [
         Problem(
@@ -128,14 +150,16 @@ def _problems(exc: ValidationError) -> list[Problem]:
     ]
 
 
-def _yaml_loc(loc: tuple[str | int, ...]) -> tuple[str | int, ...]:
+def _yaml_loc(loc: Loc) -> Loc:
     """
-    A pydantic location as a YAML path: without pydantic's labels or the plugin a step was validated as.
+    Convert a pydantic location to a YAML path, dropping pydantic's labels and a step's plugin tag.
     """
     out = [step for step in loc if not (isinstance(step, str) and _LABEL.fullmatch(step))]
-    if out[:1] == ["build"] and len(out) > 2 and isinstance(out[2], str) and out[2] in PluginName:  # noqa: PLR2004
-        del out[2]
-    return tuple(out)
+    match out:
+        case ["build", name, str(plugin), *rest] if plugin in PluginName:
+            return ("build", name, *rest)
+        case _:
+            return tuple(out)
 
 
 __all__ = [
@@ -146,6 +170,7 @@ __all__ = [
     "FlatpakStep",
     "Links",
     "Manifest",
+    "PacmanStep",
     "SnapStep",
     "Source",
     "Step",

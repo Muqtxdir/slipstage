@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Steps: one model per plugin, told apart by their `plugin` key.
+Step models, one per plugin, selected by the `plugin` key.
 """
 
 from typing import Annotated
@@ -16,7 +16,7 @@ from slipstage.manifest.steps.snap import SnapStep
 
 type AnyStep = Annotated[AptStep | DnfStep | PacmanStep | SnapStep | FlatpakStep, Field(discriminator="plugin")]
 """
-A step of any plugin: its `plugin` key picks the model.
+A step for any plugin. The `plugin` key selects the model.
 """
 
 __all__ = ["AnyStep", "AptStep", "DnfStep", "FlatpakStep", "PacmanStep", "SnapStep", "Step", "StepName"]

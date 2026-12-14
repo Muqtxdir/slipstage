@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-`links`: snapcraft-style URLs, each one URL or a list.
+`links`: snapcraft-style URLs. Each key takes one URL or a list.
 
 In slipstage.yaml:
 
@@ -17,7 +17,7 @@ from slipstage.manifest.base import Model
 
 class Links(Model):
     """
-    URLs about the system, which installers can show.
+    URLs about the system that installers can show.
     """
 
     website: list[HttpUrl] = Field(
@@ -39,6 +39,6 @@ class Links(Model):
     @classmethod
     def _one_or_many(cls, value: object) -> object:
         """
-        One URL is a list of one.
+        Wrap a single URL in a list.
         """
         return [value] if isinstance(value, str) else value

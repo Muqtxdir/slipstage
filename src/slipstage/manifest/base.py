@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-The base every manifest model shares.
+Base class for the manifest models.
 """
 
 from pydantic import BaseModel, ConfigDict
@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict
 
 class Model(BaseModel):
     """
-    Frozen, rejects unknown keys, strips strings; fields are read by their YAML name or their Python one.
+    Frozen, rejects unknown keys and strips strings. Fields accept their YAML or Python name.
     """
 
     model_config = ConfigDict(

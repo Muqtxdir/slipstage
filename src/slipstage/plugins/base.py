@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-The plugin contract, and what plugins return: a Containerfile's stages and instructions as data.
+The plugin interface, and the stage and instruction models plugins return.
 
-Plugins say what runs; `core/render.py` writes it, so only it knows Containerfile syntax.
+Plugins describe what runs. `stages/build/render.py` turns that into Containerfile text, so no plugin knows
+the syntax.
 """
 
 from abc import ABC, abstractmethod
@@ -11,18 +12,18 @@ from typing import ClassVar, Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from slipstage.enums import PluginName
+from slipstage.enums import PluginName, Tool
 from slipstage.errors import Problem
 from slipstage.manifest import Manifest, Step
 
-# the stages every Containerfile has: the base image, and the system built on it
+# Stages every Containerfile has: the base image and the system built on it
 BASE: Final = "base"
 SYSTEM: Final = "system"
 
 
 class _Data(BaseModel):
     """
-    Built by code, never read from a file: frozen, and every field its own.
+    Base for models built in code. Frozen and rejects unknown fields.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -30,23 +31,31 @@ class _Data(BaseModel):
 
 class Mount(_Data):
     """
-    A cache mount when `cache` names one, kept between builds; otherwise an empty tmpfs. Neither reaches the image.
+    A cache mount if `cache` is set, kept between builds, otherwise an empty tmpfs. Neither ends up in the image.
     """
 
     target: str
-    cache: str | None = Field(default=None, description="the cache's id, shared by every build that names it")
-    size: str | None = Field(default=None, description="a tmpfs's size, when it needs more than the default")
+    cache: str | None = Field(default=None, description="cache id, shared by every build that uses it")
+    size: str | None = Field(default=None, description="tmpfs size, if more than the default is needed")
 
 
 class Run(_Data):
     """
-    A RUN: a command with its environment and mounts, under a comment saying what it's for.
+    A RUN instruction with its environment and mounts, preceded by a comment saying what it's for.
     """
 
-    what: str = Field(description="what it's for: build.<step>, as slipstage.yaml names it, or a plugin's own")
+    what: str = Field(description="what the RUN is for, such as build.<step> or a plugin's own label")
     argv: list[str] = Field(min_length=1)
     env: dict[str, str] = Field(default_factory=dict, description="variables for its command, set with env(1)")
     mounts: list[Mount] = Field(default_factory=list)
+
+    @property
+    def command(self) -> list[str]:
+        """
+        The full command: argv, run through env(1) when there are variables.
+        """
+        variables = [f"{name}={value}" for name, value in self.env.items()]
+        return ["env", *variables, *self.argv] if variables else self.argv
 
 
 class Copy(_Data):
@@ -64,71 +73,68 @@ type Instruction = Run | Copy
 
 class Stage(_Data):
     """
-    A stage: `FROM from_ AS name`, under a comment saying what it makes, then its instructions.
+    A build stage, `FROM from_ AS name`, with a comment saying what it makes, followed by its instructions.
     """
 
     name: str
-    from_: str = Field(description="a stage before it, or an image")
+    from_: str | Tool = Field(description="an earlier stage, or a tools image pulled from the build's registry")
     about: str
     instructions: list[Instruction] = Field(default_factory=list)
 
 
 def step_loc(name: str) -> tuple[str, str]:
     """
-    Where a step is in the manifest: `build.<name>`.
+    Return a step's location in the manifest, `build.<name>`.
     """
     return ("build", name)
 
 
 class Plugin(ABC):
     """
-    A plugin: which steps are its own and where they can go.
+    A plugin handles one kind of step. Each method receives the plugin's steps, of which there is at least one.
     """
 
     name: ClassVar[PluginName]
 
-    def check(self, manifest: Manifest) -> list[Problem]:
+    def check(self, manifest: Manifest, steps: Mapping[str, Step]) -> list[Problem]:
         """
-        Every problem with this plugin's steps in `manifest`: no package twice, then its own rules.
+        Return every problem with the steps: duplicate packages first, then the plugin's own rules.
         """
-        steps = manifest.steps_of(self.name)
-        if not steps:
-            return []
         return [*_listed_twice(steps), *self.rules(manifest, steps)]
 
     def new(self, manifest: Manifest, steps: Mapping[str, Step]) -> Stage | None:
         """
-        Its own stage, built beside the system: none unless it has one.
+        Return the plugin's own stage, built alongside the system, or None.
         """
         return None
 
     def init(self, manifest: Manifest, steps: Mapping[str, Step]) -> list[Instruction]:
         """
-        What it installs into the system: nothing unless it installs there.
+        Return the instructions that install into the system.
         """
         return []
 
     def end(self, manifest: Manifest, steps: Mapping[str, Step]) -> list[Instruction]:
         """
-        What the system takes from its stage, after every plugin's `init`: nothing unless it has a stage.
+        Return the instructions that copy from the plugin's stage. They run after every plugin's `init`.
         """
         return []
 
     @abstractmethod
     def rules(self, manifest: Manifest, steps: Mapping[str, Step]) -> Iterator[Problem]:
         """
-        The plugin's own rules about its steps (at least one) in `manifest`.
+        Yield problems found by the plugin's own rules.
         """
 
 
 def _listed_twice(steps: Mapping[str, Step]) -> Iterator[Problem]:
     """
-    A package listed in two of one plugin's steps, ignoring channels and branches.
+    Yield a problem for each package listed in two steps, ignoring channels and branches.
     """
     listed_by: dict[str, str] = {}
     for name, step in steps.items():
         for package in step.packages:
-            # without its //channel or //branch: firefox and firefox//edge are one package
+            # Drop //channel or //branch, so firefox and firefox//edge count as one package
             key = package.partition("//")[0]
             if (other := listed_by.setdefault(key, name)) != name:
                 yield Problem(loc=step_loc(name), message=f"{key} is in build.{other} too")

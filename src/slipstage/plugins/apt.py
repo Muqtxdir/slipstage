@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-The apt plugin: debs on Debian and Ubuntu.
+The apt plugin, for debs on Debian and Ubuntu.
 """
 
 from collections.abc import Iterator, Mapping, Sequence
@@ -16,15 +16,15 @@ def install(
     manifest: Manifest, packages: Sequence[str], what: str, stage: str, env: Mapping[str, str] | None = None
 ) -> Run:
     """
-    A RUN installing debs with apt-get, after an update, in `stage`; `env` comes last, so it can override.
+    Return a RUN that updates apt and installs `packages` in `stage`. `env` is applied last, to override defaults.
     """
-    # one set of caches per stage, as stages build in parallel, and per base and arch, as their packages differ
+    # Separate caches per stage, since stages build in parallel, and per base and arch, since packages differ
     key = f"{manifest.from_.distro}-{manifest.from_.release}-{manifest.arch}"
     return Run(
         what=what,
-        # the packages go to sh as its arguments, never into the command string
+        # Pass packages to sh as arguments, never inside the command string
         argv=["sh", "-c", 'apt-get update && exec apt-get install -y "$@"', "apt", *packages],
-        # no kernel-install or initramfs hooks: the esp stage makes the ukis once, at the end
+        # Skip kernel-install and initramfs hooks. The ESP stage builds the UKIs once, at the end
         env={"KERNEL_INSTALL_BYPASS": "1", "INITRD": "No", "DEBIAN_FRONTEND": "noninteractive", **(env or {})},
         mounts=[
             Mount(target="/var/lib/apt/lists", cache=f"slipstage-{stage}-apt-lists-{key}"),
@@ -36,7 +36,7 @@ def install(
 
 class AptPlugin(Plugin):
     """
-    Installs debs with `apt-get install`, one RUN per step, in file order.
+    Installs debs with `apt-get install`, one RUN per step in file order.
     """
 
     name: ClassVar[PluginName] = PluginName.APT
@@ -51,7 +51,7 @@ class AptPlugin(Plugin):
 
     @override
     def init(self, manifest: Manifest, steps: Mapping[str, Step]) -> list[Instruction]:
-        # a RUN per step, in file order: a change re-runs only it and the steps after it
+        # One RUN per step, so changing a step re-runs only it and the steps after it
         return [
             install(manifest, step.packages, what=f"build.{name}", stage=SYSTEM, env=step.environment)
             for name, step in steps.items()

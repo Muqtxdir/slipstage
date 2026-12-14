@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-`from`: the base system image.
+`from`: the base image.
 
 In slipstage.yaml:
 
     from:
       distro: debian  # debian, ubuntu, fedora or archlinux
-      release: lts    # lts, latest or devel: the channels slipstage/images publishes it under
+      release: lts    # lts, latest or devel
 """
 
 from typing import Self, override
@@ -16,12 +16,13 @@ from pydantic_core import PydanticCustomError
 
 from slipstage.distros import DISTROS, BaseDistro
 from slipstage.enums import Distro, Registry, Release
+from slipstage.errors import InvalidManifestError, Problem
 from slipstage.manifest.base import Model
 
 
 class Source(Model):
     """
-    The system image a system is built on: a distro and one of the channels it's published under.
+    The base image, given as a distro and a release channel.
     """
 
     distro: Distro
@@ -30,7 +31,7 @@ class Source(Model):
     @model_validator(mode="after")
     def _found(self) -> Self:
         """
-        Only a channel the distro has an image for.
+        Reject a release the distro isn't published for.
         """
         if self.release not in self.base.releases:
             raise PydanticCustomError(
@@ -47,13 +48,29 @@ class Source(Model):
     @property
     def base(self) -> BaseDistro:
         """
-        What slipstage/images publishes for the distro.
+        The distro's data.
         """
         return DISTROS[self.distro]
 
+    def registry(self, picked: Registry | None = None) -> Registry:
+        """
+        Return the registry to pull from: `picked` if given, otherwise the distro's default.
+
+        Raises InvalidManifestError if the base isn't published to `picked`.
+        """
+        if picked is None:
+            return self.base.default_registry
+        if picked not in self.base.registries:
+            published = ", ".join(sorted(self.base.registries))
+            problem = Problem(
+                loc=("from",), message=f"{self} isn't published to {picked}; {self.distro} is on {published}"
+            )
+            raise InvalidManifestError([problem])
+        return picked
+
     def reference(self, registry: Registry | None = None) -> str:
         """
-        The image to pull, from `registry` (the distro's primary one by default).
+        Return the image reference to pull, from `registry` or the distro's default.
         """
         return self.base.image(self.release, registry)
 

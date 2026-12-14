@@ -1,6 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-flatpak steps: apps and runtimes from Flathub.
+flatpak steps install apps and runtimes from Flathub.
+
+In slipstage.yaml:
+
+    build:
+      themes:
+        plugin: flatpak
+        packages:
+          - org.gtk.Gtk3theme.Yaru
 """
 
 from typing import Annotated, Literal
@@ -13,11 +21,11 @@ from slipstage.manifest.steps.base import Step
 
 class FlatpakStep(Step):
     """
-    Apps and runtimes `flatpak install --system` installs from Flathub.
+    Apps and runtimes to install from Flathub with `flatpak install --system`.
     """
 
     plugin: Literal[PluginName.FLATPAK]
-    # <app-id> or <app-id>//<branch>, like org.gtk.Gtk3theme.Yaru
+    # <app-id> or <app-id>//<branch>, such as org.gtk.Gtk3theme.Yaru
     packages: list[
         Annotated[
             str,

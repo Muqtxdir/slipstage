@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-The flatpak plugin: apps and runtimes from Flathub.
+The flatpak plugin, for apps and runtimes from Flathub.
 """
 
 from collections.abc import Iterator, Mapping, Sequence
@@ -15,11 +15,11 @@ from slipstage.plugins.base import BASE, SYSTEM, Copy, Instruction, Plugin, Run,
 
 class FlatpakPlugin(Plugin):
     """
-    Installs each flatpak step with its own `flatpak install --system`, in a stage of its own, so each is cached.
+    Installs each flatpak step with a separate `flatpak install --system` in a dedicated stage, so each is cached.
     """
 
     name: ClassVar[PluginName] = PluginName.FLATPAK
-    # its own stage, and the installation it makes there, which the system copies in
+    # The plugin's stage, and the installation the system copies from it
     stage: ClassVar[str] = "flatpaks"
     installation: ClassVar[str] = "/var/lib/flatpak"
 
@@ -32,7 +32,7 @@ class FlatpakPlugin(Plugin):
 
     @override
     def new(self, manifest: Manifest, steps: Mapping[str, Step]) -> Stage:
-        # no base ships flatpak or Flathub, so the stage installs both first
+        # No base ships flatpak or the Flathub remote, so install both first
         instructions: list[Instruction] = [
             self.install(manifest, ["flatpak"], what="flatpak", stage=self.stage),
             Run(
@@ -47,7 +47,7 @@ class FlatpakPlugin(Plugin):
                 ],
             ),
         ]
-        # a RUN per step keeps the layer cache; a step skips runtimes an earlier one installed
+        # One RUN per step keeps the layer cache. Later steps skip runtimes that are already installed
         for name, step in steps.items():
             argv = ["flatpak", "install", "--system", "--noninteractive", "-y", "flathub", *step.packages]
             instructions.append(Run(what=f"build.{name}", argv=argv, env=step.environment))
@@ -63,7 +63,7 @@ class FlatpakPlugin(Plugin):
 
     @override
     def end(self, manifest: Manifest, steps: Mapping[str, Step]) -> list[Instruction]:
-        # flatpak itself, to run what the stage installed, then the installation, Flathub's remote included
+        # Install flatpak to run the apps, then copy in the installation, including the Flathub remote
         return [
             self.install(manifest, ["flatpak"], what="flatpak: runs the installed apps", stage=SYSTEM),
             Copy(stage=self.stage, source=self.installation, target=self.installation),
@@ -71,7 +71,7 @@ class FlatpakPlugin(Plugin):
 
     def install(self, manifest: Manifest, packages: Sequence[str], what: str, stage: str) -> Run:
         """
-        A RUN installing `packages` in `stage` with the base's own package manager.
+        Return a RUN that installs `packages` in `stage` with the base's package manager.
         """
         match manifest.from_.base.package_manager:
             case PackageManager.APT:

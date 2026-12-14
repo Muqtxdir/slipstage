@@ -1,27 +1,27 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-The snap plugin: snaps seeded for snapd to install on first boot.
+The snap plugin, which seeds snaps for snapd to install on first boot.
 """
 
 from collections.abc import Iterator, Mapping, Sequence
 from typing import ClassVar, override
 
-from slipstage.enums import Distro, PackageManager, PluginName
+from slipstage.enums import Distro, PackageManager, PluginName, Tool
 from slipstage.errors import PluginError, Problem
 from slipstage.manifest import Manifest, Step
-from slipstage.plugins import apt, dnf
+from slipstage.plugins import apt, dnf, pacman
 from slipstage.plugins.base import SYSTEM, Copy, Instruction, Mount, Plugin, Run, Stage, step_loc
 
 
 class SnapPlugin(Plugin):
     """
-    Seeds every snap step with one `snap prepare-image`, in a stage of its own.
+    Seeds all snap steps with a single `snap prepare-image` in a dedicated stage.
 
-    The steps' environments are merged for that one command, so where two steps set a variable, they must agree.
+    The steps' environments are merged for that command, so steps that set the same variable must agree.
     """
 
     name: ClassVar[PluginName] = PluginName.SNAP
-    # its own stage, and the seed it makes there under /out, which the system copies in
+    # The plugin's stage, and the seed it writes under /out for the system to copy
     stage: ClassVar[str] = "snaps"
     seed: ClassVar[str] = "/var/lib/snapd/seed"
 
@@ -47,11 +47,11 @@ class SnapPlugin(Plugin):
         snaps: list[str] = []
         environment: dict[str, str] = {}
         for step in steps.values():
-            # a channel is name//channel in slipstage.yaml, name=channel to prepare-image
+            # slipstage.yaml writes a channel as name//channel, and prepare-image expects name=channel
             snaps += [f"--snap={snap.replace('//', '=', 1)}" for snap in step.packages]
             environment |= step.environment
-        # every step in one prepare-image: a second would replace the first's seed.yaml. the downloads stay in a
-        # cache mount, so the stage has the seed without its snaps
+        # All steps go into one prepare-image, because a second run would replace the first's seed.yaml. Downloads
+        # stay in a cache mount, so the stage holds the seed without the snap files
         prepare = Run(
             what=", ".join(f"build.{name}" for name in steps),
             argv=[
@@ -66,9 +66,13 @@ class SnapPlugin(Plugin):
             env=environment,
             mounts=[Mount(target=f"/out{self.seed}/snaps", cache=self.downloads(manifest))],
         )
-        # a tools image: a plain FROM, so it runs natively
-        image = manifest.from_.base.primary_registry.image("snap-prepare-image:latest")
-        return Stage(name=self.stage, from_=image, about=f"snap steps, making /out{self.seed}", instructions=[prepare])
+        # A tools image with a plain FROM, so it runs natively
+        return Stage(
+            name=self.stage,
+            from_=Tool.SNAP_PREPARE_IMAGE,
+            about=f"snap steps, making /out{self.seed}",
+            instructions=[prepare],
+        )
 
     @override
     def end(self, manifest: Manifest, steps: Mapping[str, Step]) -> list[Instruction]:
@@ -78,7 +82,7 @@ class SnapPlugin(Plugin):
         if manifest.from_.distro is Distro.FEDORA:
             link = ["ln", "-sfn", "/var/lib/snapd/snap", "/snap"]
             instructions.append(Run(what="snapd on fedora: classic snaps need /snap", argv=link))
-        # the seed, then the snaps seed.yaml names, from the download cache
+        # Copy the seed, then the snap files seed.yaml lists, from the download cache
         downloads = "/run/slipstage/snap-cache"
         copy = (
             f"mkdir -p {self.seed}/snaps"
@@ -97,20 +101,22 @@ class SnapPlugin(Plugin):
 
     def downloads(self, manifest: Manifest) -> str:
         """
-        The download cache's id: a snap differs by arch only.
+        The download cache id. Snaps only differ by arch.
         """
         return f"slipstage-snaps-{manifest.arch}"
 
     def install(self, manifest: Manifest, packages: Sequence[str], what: str, stage: str) -> Run:
         """
-        A RUN installing `packages` in `stage` with the base's own package manager.
+        Return a RUN that installs `packages` in `stage` with the base's package manager.
         """
+        # check() already rejects this, but a manifest may skip the check
+        if not manifest.from_.base.snapd:
+            msg = f"no snaps on {manifest.from_.distro}: it doesn't package snapd"
+            raise PluginError(msg)
         match manifest.from_.base.package_manager:
             case PackageManager.APT:
                 return apt.install(manifest, packages, what, stage)
             case PackageManager.DNF:
                 return dnf.install(manifest, packages, what, stage)
             case PackageManager.PACMAN:
-                # check() already refuses snap steps there: this stops a manifest that skipped it
-                msg = f"no snaps on {manifest.from_.distro}: pacman has no snapd"
-                raise PluginError(msg)
+                return pacman.install(manifest, packages, what, stage)

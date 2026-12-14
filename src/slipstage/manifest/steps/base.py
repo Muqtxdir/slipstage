@@ -1,6 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-What every step has: a plugin, packages and an environment for its commands.
+Fields shared by every step: a plugin, packages and an environment for its commands.
+
+In slipstage.yaml:
+
+    build:
+      tools:
+        plugin: apt
+        environment:
+          LANG: C.UTF-8
+        packages:
+          - git
 """
 
 from typing import Annotated
@@ -12,7 +22,7 @@ from slipstage.manifest.base import Model
 
 type StepName = Annotated[str, Field(pattern=r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")]
 """
-Lowercase letters, digits and -, up to 63: it names cache mounts and error messages.
+Lowercase letters, digits and hyphens, up to 63 characters.
 """
 
 type EnvName = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")]
@@ -20,24 +30,27 @@ type EnvName = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")]
 
 def _scalar_text(value: object) -> object:
     """
-    A YAML scalar as YAML writes it: `true`, `1`, `1.5`. Anything else is left to fail as a string.
+    Turn a YAML number or boolean back into its text, such as `true` or `1.5`. Other values pass through.
     """
-    if isinstance(value, bool):
-        return str(value).lower()
-    if isinstance(value, int | float):
-        return str(value)
-    return value
+    # Check bool first, since bool is a subclass of int
+    match value:
+        case bool():
+            return str(value).lower()
+        case int() | float():
+            return str(value)
+        case _:
+            return value
 
 
 type EnvValue = Annotated[str, BeforeValidator(_scalar_text), Field(pattern=r"^[^\n\r]*$")]
 """
-One line: a string, number or boolean, kept as text.
+A single-line string, number or boolean, stored as text.
 """
 
 
 class Step(Model):
     """
-    Packages one plugin installs. Each plugin's step narrows `plugin` and what a package is.
+    Packages for one plugin to install. Each plugin's step model narrows `plugin` and the package format.
     """
 
     plugin: PluginName
