@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-slipstage's logger: off until a front end enables it and adds its sinks.
+slipstage's logger. It stays disabled until a front end enables it and adds sinks.
+
+A front end sets it up like this:
 
     logger.enable("slipstage")
     logger.add(sys.stderr, level="DEBUG" if settings.debug else "INFO", filter=without_output)
@@ -18,23 +20,23 @@ logger.disable("slipstage")
 
 LOG_DIRECTORY: Final = user_log_path("slipstage", appauthor=False)
 
-# what commands print: kept in the log file, left out of a console that shows it from the events
+# Command output. It goes to the log file, and a console can drop it with without_output
 command_output: Final = logger.bind(output=True)
 
 
 def without_output(record: Mapping[str, Any]) -> bool:
     """
-    A sink filter that drops commands' output.
+    Sink filter that drops command output.
     """
     return not record["extra"].get("output", False)
 
 
-def log_to_file(slug: str, *, directory: Path = LOG_DIRECTORY, keep: int = 10) -> int:
+def log_to_file(slug: str, *, directory: Path = LOG_DIRECTORY) -> int:
     """
-    Log DEBUG and up to a new file per run in `directory`/`slug`, keeping the newest `keep`.
+    Log DEBUG and above to a new file in `directory`/`slug` for each run. Keeps the 10 newest files.
     """
-    # diagnose would write traceback variables, secrets included, to disk
-    return logger.add(directory / slug / "slipstage_{time}.log", level="DEBUG", retention=keep, diagnose=False)
+    # diagnose=True would write traceback variables, including secrets, to disk
+    return logger.add(directory / slug / "slipstage_{time}.log", level="DEBUG", retention=10, diagnose=False)
 
 
 __all__ = ["LOG_DIRECTORY", "command_output", "log_to_file", "logger", "without_output"]

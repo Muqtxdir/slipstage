@@ -1,2 +1,7 @@
 # LF line endings in the repository and in every checkout, Windows included
 * text=auto eol=lf
+
+# Generated: collapsed in diffs on GitHub and left out of language stats. Regenerate, never edit
+src/slipstage/engine/buildkit/*_pb2.py linguist-generated
+src/slipstage/engine/buildkit/*_pb2.pyi linguist-generated
+uv.lock linguist-generated
