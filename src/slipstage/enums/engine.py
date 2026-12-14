@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Supported container engines.
+"""
 
 from enum import StrEnum
 
 
 class Engine(StrEnum):
     """
-    A container engine slipstage builds with.
+    A container engine.
     """
 
     DOCKER = "docker"
@@ -14,8 +17,12 @@ class Engine(StrEnum):
     @property
     def tmpfs_size(self) -> str:
         """
-        A tmpfs mount's size option, which the two builders spell differently.
+        The tmpfs size option for this engine's builder.
 
-        Docker builds with BuildKit, which takes `size=`; Podman builds with buildah, which takes `tmpfs-size=`.
+        BuildKit (Docker) takes `size=` and buildah (Podman) takes `tmpfs-size=`.
         """
-        return "size" if self is Engine.DOCKER else "tmpfs-size"
+        match self:
+            case Engine.DOCKER:
+                return "size"
+            case Engine.PODMAN:
+                return "tmpfs-size"

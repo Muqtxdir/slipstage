@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+CPU architectures.
+"""
 
 from enum import StrEnum
 
 
 class Arch(StrEnum):
     """
-    A CPU architecture the bases are built for, by its OCI platform name.
+    A CPU architecture, named as in OCI platforms.
     """
 
     AMD64 = "amd64"
@@ -14,16 +17,17 @@ class Arch(StrEnum):
     @property
     def systemd(self) -> str:
         """
-        The arch as systemd names it: repart picks the root partition's GPT type from it.
+        The architecture's systemd name. repart uses it to pick the root partition type.
         """
-        return _SYSTEMD[self]
+        match self:
+            case Arch.AMD64:
+                return "x86-64"
+            case Arch.ARM64:
+                return "arm64"
 
     @property
     def platform(self) -> str:
         """
-        The OCI platform: `linux/<arch>`.
+        The OCI platform string, `linux/<arch>`.
         """
         return f"linux/{self}"
-
-
-_SYSTEMD: dict[Arch, str] = {Arch.AMD64: "x86-64", Arch.ARM64: "arm64"}

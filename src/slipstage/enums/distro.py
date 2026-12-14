@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Supported distros.
+"""
 
 from enum import StrEnum
 
 
 class Distro(StrEnum):
     """
-    A distro slipstage/images publishes bases for: `from.distro`. What each publishes is in `slipstage.distros`.
+    A distro with bases in slipstage/images, set by `from.distro`. Its data is in `slipstage.distros`.
     """
 
     DEBIAN = "debian"

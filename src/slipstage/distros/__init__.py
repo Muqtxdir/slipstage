@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-The distros slipstage/images publishes bases for: one module each, a `BaseDistro` with its own data.
+Distros that slipstage/images publishes bases for, one module per distro.
 """
 
 from collections.abc import Mapping
@@ -15,7 +15,7 @@ from slipstage.enums import Distro
 
 DISTROS: Final[Mapping[Distro, BaseDistro]] = {d.name: d for d in (DEBIAN, UBUNTU, FEDORA, ARCHLINUX)}
 """
-Every distro, by name.
+All distros, keyed by name.
 """
 
 __all__ = ["ARCHLINUX", "DEBIAN", "DISTROS", "FEDORA", "UBUNTU", "BaseDistro"]

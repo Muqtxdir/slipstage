@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Arch Linux bases. They use pacman and are built for amd64 only.
+"""
 
 from typing import Final
 

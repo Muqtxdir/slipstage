@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Ubuntu bases. They use apt and package snapd.
+"""
 
 from typing import Final
 
