@@ -3,14 +3,14 @@
 The flatpak plugin, for apps and runtimes from Flathub.
 """
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping
 from typing import ClassVar, override
 
-from slipstage.enums import PackageManager, PluginName
+from slipstage.enums import PluginName
 from slipstage.errors import Problem
 from slipstage.manifest import Manifest, Step
-from slipstage.plugins import apt, dnf, pacman
 from slipstage.plugins.base import BASE, SYSTEM, Copy, Instruction, Plugin, Run, Stage, step_loc
+from slipstage.plugins.base.system import install
 
 
 class FlatpakPlugin(Plugin):
@@ -34,7 +34,7 @@ class FlatpakPlugin(Plugin):
     def new(self, manifest: Manifest, steps: Mapping[str, Step]) -> Stage:
         # No base ships flatpak or the Flathub remote, so install both first
         instructions: list[Instruction] = [
-            self.install(manifest, ["flatpak"], what="flatpak", stage=self.stage),
+            install(manifest, ["flatpak"], what="flatpak", stage=self.stage),
             Run(
                 what="flathub",
                 argv=[
@@ -65,18 +65,6 @@ class FlatpakPlugin(Plugin):
     def end(self, manifest: Manifest, steps: Mapping[str, Step]) -> list[Instruction]:
         # Install flatpak to run the apps, then copy in the installation, including the Flathub remote
         return [
-            self.install(manifest, ["flatpak"], what="flatpak: runs the installed apps", stage=SYSTEM),
+            install(manifest, ["flatpak"], what="flatpak: runs the installed apps", stage=SYSTEM),
             Copy(stage=self.stage, source=self.installation, target=self.installation),
         ]
-
-    def install(self, manifest: Manifest, packages: Sequence[str], what: str, stage: str) -> Run:
-        """
-        Return a RUN that installs `packages` in `stage` with the base's package manager.
-        """
-        match manifest.from_.base.package_manager:
-            case PackageManager.APT:
-                return apt.install(manifest, packages, what, stage)
-            case PackageManager.DNF:
-                return dnf.install(manifest, packages, what, stage)
-            case PackageManager.PACMAN:
-                return pacman.install(manifest, packages, what, stage)

@@ -3,25 +3,26 @@
 The snap plugin, which seeds snaps for snapd to install on first boot.
 """
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping
 from typing import ClassVar, override
 
-from slipstage.enums import PackageManager, PluginName, Tool
+from slipstage.enums import PluginName, Tool
 from slipstage.errors import Problem
 from slipstage.manifest import Manifest, Step
-from slipstage.plugins import apt, dnf, pacman
 from slipstage.plugins.base import SYSTEM, Copy, Instruction, Mount, Plugin, Run, Stage, step_loc
+from slipstage.plugins.base.system import install
 
 
 class SnapPlugin(Plugin):
     """
-    Seeds every snap step with one `snap prepare-image` in its own stage, so the steps' environments must agree.
+    Seeds each snap step with a separate `snap prepare-image --append` in its own stage, so each is cached.
     """
 
     name: ClassVar[PluginName] = PluginName.SNAP
-    # The plugin's stage, and the seed it writes under /out for the system to copy
+    # The plugin's stage, the seed it writes under /out, and the seed's snaps collected from the download cache
     stage: ClassVar[str] = "snaps"
     seed: ClassVar[str] = "/var/lib/snapd/seed"
+    collected: ClassVar[str] = "/snaps"
 
     @override
     def rules(self, manifest: Manifest, steps: Mapping[str, Step]) -> Iterator[Problem]:
@@ -29,87 +30,45 @@ class SnapPlugin(Plugin):
             first = next(iter(steps))
             message = f"snap steps need snapd, which {manifest.from_.distro} doesn't package itself"
             yield Problem(loc=step_loc(first), message=message)
-        set_in: dict[str, tuple[str, str]] = {}
-        for name, step in steps.items():
-            for variable, value in step.environment.items():
-                other, first_value = set_in.setdefault(variable, (name, value))
-                if first_value != value:
-                    message = (
-                        f"{variable} is {first_value!r} in build.{other}: snap steps install as one command, so"
-                        " their environments must agree"
-                    )
-                    yield Problem(loc=(*step_loc(name), "environment", variable), message=message)
 
     @override
     def new(self, manifest: Manifest, steps: Mapping[str, Step]) -> Stage:
-        snaps: list[str] = []
-        environment: dict[str, str] = {}
-        for step in steps.values():
+        downloads = Mount(target=f"/out{self.seed}/snaps", cache=f"slipstage-snaps-{manifest.arch}")
+        prepare = ["snap", "prepare-image", "--classic", "--append", f"--arch={manifest.arch}"]
+        instructions: list[Instruction] = []
+        for name, step in steps.items():
             # slipstage.yaml writes a channel as name//channel, and prepare-image expects name=channel
-            snaps += [f"--snap={snap.replace('//', '=', 1)}" for snap in step.packages]
-            environment |= step.environment
-        # One prepare-image for every step, since a second would replace seed.yaml. Downloads stay in the cache
-        prepare = Run(
-            what=", ".join(f"build.{name}" for name in steps),
-            argv=[
-                "snap",
-                "prepare-image",
-                "--classic",
-                f"--arch={manifest.arch}",
-                *snaps,
-                "/usr/share/snapd/models/generic-classic.model",
-                "/out",
-            ],
-            env=environment,
-            mounts=[Mount(target=f"/out{self.seed}/snaps", cache=self.downloads(manifest))],
+            snaps = [f"--snap={snap.replace('//', '=', 1)}" for snap in step.packages]
+            argv = [*prepare, *snaps, "/usr/share/snapd/models/generic-classic.model", "/out"]
+            instructions.append(Run(what=f"build.{name}", argv=argv, env=step.environment, mounts=[downloads]))
+        # The cache also holds other builds' snaps, so take only the ones seed.yaml lists
+        collect = f"mkdir {self.collected}; cp $(sed -n 's/^ *file: //p' ../seed.yaml) {self.collected}"
+        instructions.append(
+            Run(
+                what="the seed's snaps, from the download cache",
+                argv=[f"cd {downloads.target}; {collect}"],
+                shell=True,
+                mounts=[downloads],
+            )
         )
         # A tools image: the renderer pins it to the build host's platform, so it runs natively
         return Stage(
             name=self.stage,
             from_=Tool.SNAP_PREPARE_IMAGE,
-            about=f"snap steps, making /out{self.seed}",
-            instructions=[prepare],
+            about=f"snap steps, making /out{self.seed} and {self.collected}",
+            instructions=instructions,
         )
 
     @override
     def end(self, manifest: Manifest, steps: Mapping[str, Step]) -> list[Instruction]:
         instructions: list[Instruction] = [
-            self.install(manifest, ["snapd"], what="snapd: installs the seeded snaps on first boot", stage=SYSTEM)
+            install(manifest, ["snapd"], what="snapd: installs the seeded snaps on first boot", stage=SYSTEM)
         ]
         if manifest.from_.base.snap_link:
             link = ["ln", "-sfn", "/var/lib/snapd/snap", "/snap"]
             instructions.append(Run(what=f"snapd on {manifest.from_.distro}: classic snaps need /snap", argv=link))
-        # Copy the seed, then the snap files seed.yaml lists, from the download cache
-        downloads = "/run/slipstage/snap-cache"
-        copy = (
-            f"mkdir -p {self.seed}/snaps"
-            f" && for f in $(sed -n 's/^ *file: //p' {self.seed}/seed.yaml);"
-            f" do cp {downloads}/$f {self.seed}/snaps/; done"
-        )
-        instructions += [
+        return [
+            *instructions,
             Copy(stage=self.stage, source=f"/out{self.seed}", target=self.seed),
-            Run(
-                what="snap seed: the snap files the seed names, from the download cache",
-                argv=["sh", "-c", copy],
-                mounts=[Mount(target=downloads, cache=self.downloads(manifest))],
-            ),
+            Copy(stage=self.stage, source=self.collected, target=f"{self.seed}/snaps"),
         ]
-        return instructions
-
-    def downloads(self, manifest: Manifest) -> str:
-        """
-        The download cache id. Snaps only differ by arch.
-        """
-        return f"slipstage-snaps-{manifest.arch}"
-
-    def install(self, manifest: Manifest, packages: Sequence[str], what: str, stage: str) -> Run:
-        """
-        Return a RUN that installs `packages` in `stage` with the base's package manager.
-        """
-        match manifest.from_.base.package_manager:
-            case PackageManager.APT:
-                return apt.install(manifest, packages, what, stage)
-            case PackageManager.DNF:
-                return dnf.install(manifest, packages, what, stage)
-            case PackageManager.PACMAN:
-                return pacman.install(manifest, packages, what, stage)

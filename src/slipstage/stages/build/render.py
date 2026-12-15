@@ -23,13 +23,12 @@ ESP: Final = Stage(
         Run(
             what="esp",
             argv=[
-                "sh",
-                "-c",
                 f"bootctl install --esp-path={_ESP} --no-variables --random-seed=no"
-                " && kernel-install add-all"
-                f" && ls {_ESP}/EFI/Linux/*.efi"
-                f" && mkdir -p /efi && cp -a {_ESP}/. /efi/",
+                "; kernel-install add-all"
+                f"; ls {_ESP}/EFI/Linux/*.efi"
+                f"; mkdir -p /efi; cp -a {_ESP}/. /efi/",
             ],
+            shell=True,
             env={"SYSTEMD_RELAX_ESP_CHECKS": "1", "BOOT_ROOT": _ESP},
             mounts=[Mount(target=_ESP, size="2g")],
         )

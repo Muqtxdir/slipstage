@@ -43,16 +43,20 @@ class Run(_Data):
 
     what: str = Field(description="what the RUN is for, such as build.<step> or a plugin's own label")
     argv: list[str] = Field(min_length=1)
+    shell: bool = Field(
+        default=False, description="run argv[0] as a sh -euxo pipefail script, with the rest as its arguments"
+    )
     env: dict[str, str] = Field(default_factory=dict, description="variables for its command, set with env(1)")
     mounts: list[Mount] = Field(default_factory=list)
 
     @property
     def command(self) -> list[str]:
         """
-        The full command: argv, run through env(1) when there are variables.
+        The full command: argv, run through sh for a script and env(1) when there are variables.
         """
+        argv = ["sh", "-euxo", "pipefail", "-c", self.argv[0], "sh", *self.argv[1:]] if self.shell else self.argv
         variables = [f"{name}={value}" for name, value in self.env.items()]
-        return ["env", *variables, *self.argv] if variables else self.argv
+        return ["env", *variables, *argv] if variables else argv
 
 
 class Copy(_Data):
