@@ -1,7 +1,7 @@
 [project]
 name = "slipstage"
 version = "0.1.0"
-authors = [{ name = "Muqtadir", email = "contact@muqtxdir.com" }]
+authors = [{ name = "Muqtadir (Muqtxdir)", email = "contact@muqtxdir.com" }]
 readme = "README.md"
 requires-python = ">=3.12"
 license = "AGPL-3.0-or-later"
