@@ -31,11 +31,11 @@ class Client(BaseModel):
 
     @classmethod
     @asynccontextmanager
-    async def open(cls, repository: Repository, *, plain_http: bool = False) -> AsyncGenerator[Self]:
+    async def open(cls, repository: Repository) -> AsyncGenerator[Self]:
         """
         Open a client for `repository`.
         """
-        async with Session.open(repository, plain_http=plain_http) as session:
+        async with Session.open(repository) as session:
             yield cls(repository=repository, session=session)
 
     def url(self, path: str) -> URL:

@@ -32,14 +32,14 @@ def parse_challenge(header: str) -> tuple[str, dict[str, str]]:
     return scheme.lower(), {name.lower(): value for name, value in CHALLENGE_PARAM.findall(rest)}
 
 
-def check_realm(realm: URL, origin: URL) -> None:
+def check_realm(realm: URL) -> None:
     """
-    Refuse a token realm that isn't https, unless the registry is plain http.
+    Refuse a token realm that isn't https.
     """
-    match realm.scheme, origin.scheme:
-        case ("https", _) | ("http", "http") if realm.host:
+    match realm.scheme:
+        case "https" if realm.host:
             pass
-        case ("http", _) if realm.host:
+        case "http" if realm.host:
             msg = f"the token realm {realm} isn't https"
             raise RegistryError(msg)
         case _:
@@ -82,10 +82,10 @@ async def authorize(session: ClientSession, credential: Credential, origin: URL,
         case ("basic", _), Credential(username=str() as username, password=SecretStr() as password):
             return BasicAuth(username, password.get_secret_value()).encode()
         case ("basic", _), _:
-            msg = f"{origin} wants a username and password, and no login was found: log in with podman or docker"
+            msg = f"{origin} wants a username and password, and no login was found: run `slipstage auth login`"
             raise RegistryError(msg)
         case ("bearer", {"realm": realm, **params}), _:
-            check_realm(URL(realm), origin)
+            check_realm(URL(realm))
             scopes = sorted({scope, *params.get("scope", "").split()})
             token = await fetch_token(session, URL(realm), params.get("service"), scopes, credential)
             return f"Bearer {token.get_secret_value()}"

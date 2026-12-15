@@ -12,6 +12,7 @@ from aiodocker import DockerError
 from aiodocker.types import JSONObject
 from pydantic import BaseModel, ByteSize, ConfigDict, TypeAdapter
 
+from slipstage.engine.cleanup import remove
 from slipstage.engine.client import Connection
 from slipstage.engine.tar import pack
 from slipstage.enums import Registry, Tool
@@ -19,7 +20,7 @@ from slipstage.errors import DiskError
 from slipstage.logger import command_output, logger
 from slipstage.manifest import Manifest
 from slipstage.stages.build import image
-from slipstage.stages.disk.constants import DEFINITIONS, DISK, OUT, ROOT, SEED, SOURCE_DATE_EPOCH
+from slipstage.stages.disk.constants import DEFINITIONS, DISK, LABEL, OUT, ROOT, SEED, SOURCE_DATE_EPOCH
 
 
 class Partition(BaseModel):
@@ -60,13 +61,13 @@ async def new(connection: Connection, manifest: Manifest, registry: Registry) ->
         logger.debug("pulling {}", tools)
         await connection.docker.images.pull(tools)
         # aiodocker 0.27 doesn't type volumes.create or put_archive
-        created = await connection.docker.volumes.create({"Labels": {"slipstage": "disk"}})  # type: ignore[no-untyped-call]
+        created = await connection.docker.volumes.create({"Labels": {LABEL: manifest.slug}})  # type: ignore[no-untyped-call]
     except DockerError as exc:
         raise DiskError(exc.message) from exc
     try:
         yield Disk(volume=created.name, tools=tools)
     finally:
-        await created.delete()
+        await remove(f"volume {created.name}", created.delete())
 
 
 async def run(connection: Connection, manifest: Manifest, disk: Disk) -> AsyncGenerator[str]:
@@ -87,13 +88,15 @@ async def run(connection: Connection, manifest: Manifest, disk: Disk) -> AsyncGe
     config: JSONObject = {
         "Image": disk.tools,
         "Cmd": argv,
+        "Labels": {LABEL: manifest.slug},
         "Env": [f"SOURCE_DATE_EPOCH={SOURCE_DATE_EPOCH}"],
         # Image mounts are read-only on both engines, and Podman rejects an explicit ReadOnly
         "HostConfig": {
+            "NetworkMode": "none",
             "Mounts": [
                 {"Type": "image", "Source": image(manifest), "Target": ROOT},
                 disk.mount,
-            ]
+            ],
         },
     }
     try:
@@ -116,7 +119,7 @@ async def run(connection: Connection, manifest: Manifest, disk: Disk) -> AsyncGe
     except DockerError as exc:
         raise DiskError(exc.message) from exc
     finally:
-        await container.delete(force=True)
+        await remove(f"container {container.id}", container.delete(force=True))
     logger.info(
         "wrote the disk: {}", ", ".join(f"{each.label} {each.raw_size.human_readable()}" for each in partitions)
     )

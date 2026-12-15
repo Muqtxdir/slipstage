@@ -2,23 +2,21 @@
 """
 slipstage's logger. It stays disabled until a front end enables it and adds sinks.
 
-A front end sets it up like this:
-
-    logger.enable("slipstage")
-    logger.add(sys.stderr, level="DEBUG" if settings.debug else "INFO", filter=without_output)
-    sink = log_to_file(manifest.slug)
+`slipstage.logger.terminal.setup(settings)` does both for a terminal, and `log_to_file` adds a file for each run.
 """
 
 from collections.abc import Mapping
-from pathlib import Path
 from typing import Any, Final
 
 from loguru import logger
-from platformdirs import user_log_path
+
+from slipstage.settings.paths import Paths
 
 logger.disable("slipstage")
 
-LOG_DIRECTORY: Final = user_log_path("slipstage", appauthor=False)
+# How log lines read on a console, and with `Settings.debug`
+FORMAT: Final = "<level>{level: <7}</level> {message}"
+DEBUG_FORMAT: Final = "<level>{level: <7}</level> <green>{time:HH:mm:ss}</green> <cyan>{name}:{line}</cyan> {message}"
 
 # Command output. It goes to the log file, and a console can drop it with without_output
 command_output: Final = logger.bind(output=True)
@@ -31,12 +29,12 @@ def without_output(record: Mapping[str, Any]) -> bool:
     return not record["extra"].get("output", False)
 
 
-def log_to_file(slug: str, *, directory: Path = LOG_DIRECTORY) -> int:
+def log_to_file(slug: str) -> int:
     """
-    Log DEBUG and above to a new file in `directory`/`slug` for each run. Keeps the 10 newest files.
+    Log DEBUG and above to a new file for each run of `slug`. Keeps the 10 newest files.
     """
     # diagnose=True would write traceback variables, including secrets, to disk
-    return logger.add(directory / slug / "slipstage_{time}.log", level="DEBUG", retention=10, diagnose=False)
+    return logger.add(Paths().log_dir / slug / "slipstage_{time}.log", level="DEBUG", retention=10, diagnose=False)
 
 
-__all__ = ["LOG_DIRECTORY", "command_output", "log_to_file", "logger", "without_output"]
+__all__ = ["DEBUG_FORMAT", "FORMAT", "command_output", "log_to_file", "logger", "without_output"]

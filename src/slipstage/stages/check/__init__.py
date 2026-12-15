@@ -18,10 +18,10 @@ def find_manifest(directory: Path) -> Path:
     """
     found = [path for name in MANIFEST_NAMES if (path := directory / name).is_file()]
     if not found:
-        msg = f"no {' or '.join(MANIFEST_NAMES)} in {directory}"
+        msg = f"no {' or '.join(MANIFEST_NAMES)} in {directory.resolve()}"
         raise ManifestError(msg)
     if len(found) > 1:
-        msg = f"both {' and '.join(MANIFEST_NAMES)} in {directory}: keep one"
+        msg = f"both {' and '.join(MANIFEST_NAMES)} in {directory.resolve()}: keep one"
         raise ManifestError(msg)
     return found[0]
 

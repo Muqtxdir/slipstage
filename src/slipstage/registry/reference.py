@@ -8,7 +8,7 @@ from typing import Annotated, Any
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from yarl import URL
 
-from slipstage.registry.constants import DOCKER_HUB, DOCKER_HUB_API, NAME_PATTERN, TAG_PATTERN
+from slipstage.registry.constants import DOCKER_HUB, DOCKER_HUB_API, NAME_PATTERN, REGISTRY_PATTERN, TAG_PATTERN
 
 type Tag = Annotated[str, Field(pattern=TAG_PATTERN)]
 
@@ -20,7 +20,7 @@ class Repository(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    registry: str
+    registry: str = Field(pattern=REGISTRY_PATTERN)
     name: str = Field(pattern=NAME_PATTERN)
 
     @model_validator(mode="before")
@@ -38,12 +38,12 @@ class Repository(BaseModel):
                 msg = f"{value!r} has no registry: write it out, as in ghcr.io/owner/name"
                 raise ValueError(msg)
 
-    def origin(self, *, plain_http: bool = False) -> URL:
+    def origin(self) -> URL:
         """
         The registry's API origin.
         """
         host = DOCKER_HUB_API if self.registry == DOCKER_HUB else self.registry
-        return URL(f"{'http' if plain_http else 'https'}://{host}")
+        return URL(f"https://{host}")
 
     def __str__(self) -> str:
         return f"{self.registry}/{self.name}"

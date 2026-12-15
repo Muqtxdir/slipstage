@@ -18,17 +18,19 @@ from pydantic import BaseModel, ByteSize, ConfigDict, Field
 from pyzstd import SeekableZstdFile
 
 from slipstage.engine import api
+from slipstage.engine.cleanup import remove
 from slipstage.engine.client import Connection
 from slipstage.errors import ExportError
 from slipstage.logger import logger
 from slipstage.manifest import Manifest
 from slipstage.stages.disk import Disk
+from slipstage.stages.disk.constants import LABEL
 from slipstage.stages.export.constants import CHUNK_SIZE, FRAME_SIZE, SUFFIX
 
 
-class Exported(BaseModel):
+class Slip(BaseModel):
     """
-    The compressed disk on the host and its digests.
+    The compressed disk on the host.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -36,6 +38,13 @@ class Exported(BaseModel):
     path: Path
     digest: str = Field(description="sha256 of the compressed file, used as the artifact layer's digest")
     size: ByteSize
+
+
+class Exported(Slip):
+    """
+    A disk that was just exported, with what it holds.
+    """
+
     disk_digest: str = Field(description="sha256 of the raw disk, the same however it is compressed")
     disk_size: ByteSize
 
@@ -44,10 +53,9 @@ async def run(connection: Connection, manifest: Manifest, disk: Disk, directory:
     """
     Export `disk` to `directory`. Raises ExportError on failure.
     """
-    name = f"{manifest.slug}_{manifest.version}" if manifest.version else manifest.slug
-    path = directory / f"{name}{SUFFIX}"
+    path = _path(manifest, directory)
     # The archive API needs a container, so create one with the volume and never start it
-    config: JSONObject = {"Image": disk.tools, "HostConfig": {"Mounts": [disk.mount]}}
+    config: JSONObject = {"Image": disk.tools, "Labels": {LABEL: manifest.slug}, "HostConfig": {"Mounts": [disk.mount]}}
     logger.info("exporting the disk to {}", path)
     try:
         container = await connection.docker.containers.create(config)
@@ -60,7 +68,7 @@ async def run(connection: Connection, manifest: Manifest, disk: Disk, directory:
                     # On Docker, removing the container hangs while its archive is half read
                     response.close()
         finally:
-            await container.delete(force=True)
+            await remove(f"container {container.id}", container.delete(force=True))
     except DockerError as exc:
         raise ExportError(exc.message) from exc
     except OSError as exc:
@@ -69,6 +77,29 @@ async def run(connection: Connection, manifest: Manifest, disk: Disk, directory:
     logger.info("exported {}: {} to {}", path, exported.disk_size.human_readable(), exported.size.human_readable())
     logger.debug("digests: {} (file), {} (disk)", exported.digest, exported.disk_digest)
     return exported
+
+
+async def find(manifest: Manifest, directory: Path) -> Slip:
+    """
+    Return the disk an earlier run exported to `directory`. Raises ExportError if there is none.
+    """
+    path = _path(manifest, directory)
+    try:
+        return Slip(path=path, size=ByteSize(path.stat().st_size), digest=await asyncio.to_thread(_digest, path))
+    except FileNotFoundError as exc:
+        msg = f"no {path}: build it first"
+        raise ExportError(msg) from exc
+    except OSError as exc:
+        msg = f"can't read {path}: {exc}"
+        raise ExportError(msg) from exc
+
+
+def _path(manifest: Manifest, directory: Path) -> Path:
+    """
+    Where `manifest`'s disk goes in `directory`.
+    """
+    name = f"{manifest.slug}_{manifest.version}" if manifest.version else manifest.slug
+    return directory / f"{name}{SUFFIX}"
 
 
 class _Body(io.RawIOBase):
@@ -139,4 +170,4 @@ def _digest(path: Path) -> str:
         return f"sha256:{hashlib.file_digest(file, 'sha256').hexdigest()}"
 
 
-__all__ = ["Exported", "run"]
+__all__ = ["Exported", "Slip", "find", "run"]

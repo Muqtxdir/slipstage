@@ -11,6 +11,9 @@ DOCKER_HUB: Final = "docker.io"
 DOCKER_HUB_API: Final = "registry-1.docker.io"
 DOCKER_HUB_LOGIN: Final = "https://index.docker.io/v1/"
 
+# A registry's host, with a port if it needs one
+REGISTRY_PATTERN: Final = r"^[a-z0-9]+([.-][a-z0-9]+)*(:[0-9]{1,5})?$"
+
 # The distribution spec's grammar for repository names, tags and digests
 NAME_PATTERN: Final = r"^[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*)*$"
 TAG_PATTERN: Final = r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$"

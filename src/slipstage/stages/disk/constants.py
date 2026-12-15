@@ -13,6 +13,9 @@ DEFINITIONS: Final = "/run/slipstage/repart.d"
 OUT: Final = "/run/slipstage/out"
 DISK: Final = "disk.raw"
 
+# Marks containers and volumes with their manifest's slug, so clean can find them
+LABEL: Final = "slipstage"
+
 # repart derives every id from this seed, so builds are reproducible. The installer gives each machine its own
 SEED: Final = "8b4a4f3e-4f53-4b36-9c3c-1d1a3d0f2a01"
 

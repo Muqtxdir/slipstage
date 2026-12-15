@@ -3,45 +3,20 @@
 The user's podman or docker login. slipstage never stores one.
 """
 
-from pathlib import Path
-
-from pydantic import Field, ValidationError
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import ValidationError
 
 from slipstage.errors import RegistryError
 from slipstage.logger import logger
 from slipstage.registry.login.credential import Credential
 from slipstage.registry.login.file import AuthFile
-from slipstage.registry.reference import Repository
+from slipstage.settings import Paths
 
 
-class AuthFilePaths(BaseSettings):
+async def find_login(registry: str) -> Credential:
     """
-    Where podman and docker keep auth files.
+    The login for `registry` from the first file that has one.
     """
-
-    model_config = SettingsConfigDict(frozen=True)
-
-    registry_auth_file: Path | None = None
-    xdg_runtime_dir: Path | None = None
-    docker_config: Path = Field(default_factory=lambda: Path.home() / ".docker")
-
-    @property
-    def files(self) -> list[Path]:
-        """
-        The files, in podman's order, then Docker's.
-        """
-        files = [self.registry_auth_file] if self.registry_auth_file else []
-        if self.xdg_runtime_dir:
-            files.append(self.xdg_runtime_dir / "containers" / "auth.json")
-        return [*files, Path.home() / ".config" / "containers" / "auth.json", self.docker_config / "config.json"]
-
-
-async def find_login(repository: Repository) -> Credential:
-    """
-    The login for `repository` from the first file that has one.
-    """
-    for path in AuthFilePaths().files:
+    for path in Paths().auth_files:
         if not path.is_file():
             continue
         try:
@@ -49,11 +24,11 @@ async def find_login(repository: Repository) -> Credential:
         except (OSError, ValidationError) as exc:
             msg = f"can't read the logins in {path}: {exc}"
             raise RegistryError(msg) from exc
-        if credential := await auth_file.lookup(repository.registry):
-            logger.debug("found the login for {} through {}", repository.registry, path)
+        if credential := await auth_file.lookup(registry):
+            logger.debug("found the login for {} through {}", registry, path)
             return credential
-    logger.debug("no login for {}, going anonymously", repository.registry)
+    logger.debug("no login for {}, going anonymously", registry)
     return Credential()
 
 
-__all__ = ["AuthFile", "AuthFilePaths", "Credential", "find_login"]
+__all__ = ["AuthFile", "Credential", "find_login"]

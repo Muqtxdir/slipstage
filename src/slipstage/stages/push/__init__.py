@@ -12,7 +12,7 @@ from slipstage.logger import logger
 from slipstage.manifest import Manifest
 from slipstage.registry import EMPTY_CONFIG, EMPTY_CONFIG_DATA, Client, Descriptor, Digest, Repository, Tag
 from slipstage.registry import Manifest as ArtifactManifest
-from slipstage.stages.export import Exported
+from slipstage.stages.export import Slip
 from slipstage.stages.export.constants import MEDIA_TYPE
 from slipstage.stages.push.constants import ARTIFACT_TYPE, OCI
 
@@ -26,7 +26,6 @@ class Target(BaseModel):
 
     repository: Repository
     tags: list[Tag] = Field(min_length=1)
-    plain_http: bool = Field(default=False, description="for local registries without TLS")
 
 
 class Pushed(BaseModel):
@@ -41,33 +40,33 @@ class Pushed(BaseModel):
     digest: Digest = Field(description="of the artifact's manifest, to pull exactly this disk")
 
 
-def target(repository: str, tags: Sequence[str], *, plain_http: bool = False) -> Target:
+def target(repository: str, tags: Sequence[str]) -> Target:
     """
     Check where to push, before anything slow. Raises PushError if the repository or a tag is invalid.
     """
     try:
-        return Target.model_validate({"repository": repository, "tags": tags, "plain_http": plain_http})
+        return Target.model_validate({"repository": repository, "tags": tags})
     except ValidationError as exc:
-        msg = "; ".join(f"{error['input']!r}: {error['msg']}" for error in exc.errors())
+        msg = "; ".join(f"{error['input']!r}: {error['msg'].removeprefix('Value error, ')}" for error in exc.errors())
         raise PushError(msg) from exc
 
 
-async def run(manifest: Manifest, exported: Exported, target: Target) -> Pushed:
+async def run(manifest: Manifest, slip: Slip, target: Target) -> Pushed:
     """
-    Push `exported` to `target`. Raises RegistryError if the registry refuses, or PushError if the file can't be read.
+    Push `slip` to `target`. Raises RegistryError if the registry refuses, or PushError if the file can't be read.
     """
     layer = Descriptor(
         media_type=MEDIA_TYPE,
-        digest=exported.digest,
-        size=exported.size,
-        annotations={f"{OCI}.title": exported.path.name},
+        digest=slip.digest,
+        size=slip.size,
+        annotations={f"{OCI}.title": slip.path.name},
     )
     artifact = ArtifactManifest(artifact_type=ARTIFACT_TYPE, layers=[layer], annotations=_annotations(manifest))
-    logger.info("pushing {} ({}) to {}", exported.path, exported.size.human_readable(), target.repository)
+    logger.info("pushing {} ({}) to {}", slip.path, slip.size.human_readable(), target.repository)
     try:
-        async with Client.open(target.repository, plain_http=target.plain_http) as client:
+        async with Client.open(target.repository) as client:
             await client.push_blob(EMPTY_CONFIG, EMPTY_CONFIG_DATA)
-            await client.push_blob(layer, exported.path)
+            await client.push_blob(layer, slip.path)
             # Tags come last, so none ever names a disk that isn't there
             for tag in target.tags:
                 pushed = await client.push_manifest(artifact, tag)

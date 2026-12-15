@@ -34,12 +34,12 @@ class Session(BaseModel):
 
     @classmethod
     @asynccontextmanager
-    async def open(cls, repository: Repository, *, plain_http: bool = False) -> AsyncGenerator[Self]:
+    async def open(cls, repository: Repository) -> AsyncGenerator[Self]:
         """
         Open a session for pushing to `repository`.
         """
-        credential = await find_login(repository)
-        origin = repository.origin(plain_http=plain_http)
+        credential = await find_login(repository.registry)
+        origin = repository.origin()
         scope = f"repository:{repository.name}:pull,push"
         # No total timeout: a disk upload takes as long as it takes
         timeout = ClientTimeout(total=None, sock_connect=30, sock_read=300)
