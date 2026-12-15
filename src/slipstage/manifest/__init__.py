@@ -63,8 +63,12 @@ class Manifest(Model):
 
     # Require a letter or digit so the name always has a slug
     name: str = Field(max_length=100, pattern=r"[A-Za-z0-9]")
+    # UAPI.10's characters, without the underscore that separates it from the name in image file names
     version: str | None = Field(
-        default=None, min_length=1, max_length=64, description="becomes org.opencontainers.image.version"
+        default=None,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9.~^-]+$",
+        description="becomes org.opencontainers.image.version",
     )
     summary: str | None = Field(default=None, min_length=1, max_length=79, description="one line")
     description: str = Field(description="becomes org.opencontainers.image.description")

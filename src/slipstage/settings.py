@@ -28,7 +28,9 @@ class Settings(BaseSettings):
     )
     registry: Registry = Field(default=Registry.GHCR, description="where bases and tools come from")
     no_cache: bool = Field(default=False, description="run every step again, ignoring what earlier builds kept")
-    output: Path = Field(default=Path("out"), description="where the disk image is written")
+    output: Path = Field(
+        default=Path(), description="where the disk image is written, the current directory by default"
+    )
 
 
 __all__ = ["Settings"]

@@ -57,7 +57,7 @@ async def new(connection: Connection, manifest: Manifest, registry: Registry) ->
     """
     tools = Tool.SYSTEMD_REPART.image(registry)
     try:
-        logger.info("pulling {}", tools)
+        logger.debug("pulling {}", tools)
         await connection.docker.images.pull(tools)
         # aiodocker 0.27 doesn't type volumes.create or put_archive
         created = await connection.docker.volumes.create({"Labels": {"slipstage": "disk"}})  # type: ignore[no-untyped-call]

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-The export stage: streams the disk from its volume into `<slug>.raw.zst` on the host, compressed as it arrives.
+The export stage: streams the disk from its volume into `<slug>_<version>.slip` on the host, compressing as it goes.
 """
 
 import asyncio
@@ -44,7 +44,8 @@ async def run(connection: Connection, manifest: Manifest, disk: Disk, directory:
     """
     Export `disk` to `directory`. Raises ExportError on failure.
     """
-    path = directory / f"{manifest.slug}{SUFFIX}"
+    name = f"{manifest.slug}_{manifest.version}" if manifest.version else manifest.slug
+    path = directory / f"{name}{SUFFIX}"
     # The archive API needs a container, so create one with the volume and never start it
     config: JSONObject = {"Image": disk.tools, "HostConfig": {"Mounts": [disk.mount]}}
     logger.info("exporting the disk to {}", path)

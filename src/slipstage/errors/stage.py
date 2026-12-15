@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Errors for the pipeline stages that run in an engine.
+Errors for the pipeline stages.
 """
 
 from slipstage.errors.base import SlipstageError
@@ -25,4 +25,10 @@ class DiskError(SlipstageError):
 class ExportError(SlipstageError):
     """
     Exporting or compressing the disk image failed.
+    """
+
+
+class PushError(SlipstageError):
+    """
+    The repository or a tag to push to is invalid, or the disk can't be read.
     """

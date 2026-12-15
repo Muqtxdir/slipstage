@@ -46,7 +46,8 @@ async def connect(engine: Engine, url: str | None = None) -> AsyncGenerator[Conn
         if answered is not engine:
             msg = f"asked for {engine}, but {url or 'the default endpoint'} is {answered} {version['Version']}"
             raise EngineError(msg)
-        logger.info("connected to {} {} (api {})", engine, version["Version"], version["ApiVersion"])
+        logger.info("connected to {} {}", engine, version["Version"])
+        logger.debug("{} api {}", engine, version["ApiVersion"])
         yield Connection(docker=docker, engine=engine, version=version["Version"])
 
 

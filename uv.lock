@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -2680,6 +2680,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiodocker" },
+    { name = "aiohttp" },
     { name = "googleapis-common-protos" },
     { name = "license-expression" },
     { name = "loguru" },
@@ -2690,6 +2691,7 @@ dependencies = [
     { name = "python-slugify" },
     { name = "pyzstd" },
     { name = "ruamel-yaml" },
+    { name = "yarl" },
 ]
 
 [package.dev-dependencies]
@@ -2704,6 +2706,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aiodocker", specifier = ">=0.27.0" },
+    { name = "aiohttp", specifier = ">=3.14" },
     { name = "googleapis-common-protos", specifier = ">=1.76.0" },
     { name = "license-expression", specifier = ">=30.4.4" },
     { name = "loguru", specifier = ">=0.8.0" },
@@ -2714,6 +2717,7 @@ requires-dist = [
     { name = "python-slugify", specifier = ">=9.2.0" },
     { name = "pyzstd", specifier = ">=0.20.1" },
     { name = "ruamel-yaml", specifier = ">=0.19.1" },
+    { name = "yarl", specifier = ">=1.25" },
 ]
 
 [package.metadata.requires-dev]
