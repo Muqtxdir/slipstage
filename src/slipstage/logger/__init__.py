@@ -2,7 +2,7 @@
 """
 slipstage's logger. It stays disabled until a front end enables it and adds sinks.
 
-`slipstage.logger.terminal.setup(settings)` does both for a terminal, and `log_to_file` adds a file for each run.
+`slipstage.cli.terminal.setup(settings)` does both for the command, and `log_to_file` adds a file for each run.
 """
 
 from collections.abc import Mapping

@@ -22,6 +22,15 @@ dependencies = [
     "yarl>=1.25",
 ]
 
+[project.optional-dependencies]
+cli = [
+    "typer>=0.29",
+    "rich>=15.0",
+]
+
+[project.scripts]
+slipstage = "slipstage.__main__:run"
+
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
@@ -32,6 +41,7 @@ dev = [
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+    "slipstage[cli]",
     "types-protobuf>=7.35.1.20261122",
 ]
 
@@ -51,8 +61,13 @@ ignore = ["D200", "D212", "D105", "D107"]
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
+[tool.ruff.lint.flake8-bugbear]
+# typer reads a command's options from its defaults
+extend-immutable-calls = ["typer.Argument", "typer.Option"]
+
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D", "PLR2004"]
+"src/slipstage/__init__.py" = ["D104"]
 # the only place allowed to use aiodocker's private Docker._query
 "src/slipstage/engine/api.py" = ["SLF001"]
 

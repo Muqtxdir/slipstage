@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-The terminal: rich's console on stderr, and the logs on it. Only front ends import it.
+The terminal: rich's console on stderr, and the logs on it.
 """
 
 from rich.console import Console
