@@ -23,7 +23,7 @@ def setup(settings: Settings) -> None:
         lambda message: console.print(Text.from_ansi(message.rstrip()), soft_wrap=True),
         level="DEBUG" if settings.debug else "INFO",
         format=DEBUG_FORMAT if settings.debug else FORMAT,
-        filter=without_output,
+        filter=None if settings.debug else without_output,
         colorize=True,  # the console drops the colours where they don't belong
     )
 

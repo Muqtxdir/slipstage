@@ -117,7 +117,7 @@ class Plugin(ABC):
 
     def end(self, manifest: Manifest, steps: Mapping[str, Step]) -> list[Instruction]:
         """
-        Return the instructions that copy from the plugin's stage. They run after every plugin's `init`.
+        Return the instructions that copy from the plugin's stage. They run after every plugin's `init`, copies last.
         """
         return []
 

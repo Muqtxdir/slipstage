@@ -57,7 +57,7 @@ def write(instruction: Instruction, engine: Engine) -> str:
     """
     match instruction:
         case Copy():
-            return f"COPY --from={instruction.stage} {instruction.source} {instruction.target}"
+            return f"COPY --link --from={instruction.stage} {instruction.source} {instruction.target}"
         case Run():
             flags = "".join(f"{mount(each, engine)} \\\n    " for each in instruction.mounts)
             return f"# {instruction.what}\nRUN {flags}{json.dumps(instruction.command, ensure_ascii=False)}"
@@ -75,6 +75,8 @@ def stages(manifest: Manifest) -> list[Stage]:
             own.append(stage)
         inits += plugin.init(manifest, steps)
         ends += plugin.end(manifest, steps)
+    # Copies go last, so a change in another stage doesn't re-run the installs
+    ends.sort(key=lambda instruction: isinstance(instruction, Copy))
     system = Stage(
         name=SYSTEM,
         from_=BASE,

@@ -7,7 +7,7 @@ import base64
 import binascii
 from typing import Annotated, Any
 
-from pydantic import BaseModel, BeforeValidator, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 from slipstage.logger import logger
 from slipstage.registry.constants import DOCKER_HUB, DOCKER_HUB_LOGIN
@@ -43,6 +43,9 @@ class AuthFile(BaseModel):
     A containers auth.json or Docker config.json.
     """
 
+    # The input holds passwords
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     auths: dict[str, Annotated[Credential, BeforeValidator(_stored)]] = {}
     cred_helpers: dict[str, str] = Field(default={}, alias="credHelpers")
     creds_store: str | None = Field(default=None, alias="credsStore")
@@ -54,6 +57,13 @@ class AuthFile(BaseModel):
         Key entries by registry.
         """
         return {_host(server): entry for server, entry in auths.items()} if isinstance(auths, dict) else auths
+
+    @property
+    def registries(self) -> list[str]:
+        """
+        The registries this file knows a login or a helper for.
+        """
+        return [*self.auths, *self.cred_helpers]
 
     async def lookup(self, registry: str) -> Credential | None:
         """
