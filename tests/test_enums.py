@@ -49,6 +49,5 @@ def test_registry_image(registry: Registry, image: str) -> None:
     assert registry.image("debian:lts") == image
 
 
-@pytest.mark.parametrize(("engine", "option"), [(Engine.DOCKER, "size"), (Engine.PODMAN, "tmpfs-size")])
-def test_engine_tmpfs_size(engine: Engine, option: str) -> None:
-    assert engine.tmpfs_size == option
+def test_engine_values() -> None:
+    assert list(Engine) == [Engine.DOCKER, Engine.PODMAN]

@@ -1,0 +1,17 @@
+name: Arch
+description: pacman and flatpak
+
+from:
+  distro: archlinux
+  release: latest
+
+build:
+  tools:
+    plugin: pacman
+    packages:
+      - git
+
+  desktop:
+    plugin: flatpak
+    packages:
+      - org.gnome.Calculator

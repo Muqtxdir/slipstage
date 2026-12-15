@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+import asyncio
+from pathlib import Path
+
+import pytest
+
+from slipstage.errors import ExportError, InvalidManifestError, ManifestError, PushError
+from slipstage.manifest import Manifest
+from slipstage.registry.reference import Repository
+from slipstage.stages.check import check, find_manifest, load, run
+from slipstage.stages.export import _path, find
+from slipstage.stages.export.constants import SUFFIX
+from slipstage.stages.push import _annotations, target
+
+
+def test_check_stage_finds_and_loads_one_supported_manifest(tmp_path: Path) -> None:
+    source = tmp_path / "slipstage.yaml"
+    source.write_text("name: Demo\ndescription: test\nfrom:\n  distro: debian\n  release: lts\n", encoding="utf-8")
+    assert find_manifest(tmp_path) == source
+    assert load(source).name == "Demo"
+    checked_path, manifest = run(tmp_path)
+    assert checked_path == source
+    assert isinstance(manifest, Manifest)
+    check(manifest, source)
+
+
+def test_check_stage_reports_missing_duplicate_and_unreadable_manifests(tmp_path: Path) -> None:
+    with pytest.raises(ManifestError, match=r"no slipstage.yaml"):
+        find_manifest(tmp_path)
+    (tmp_path / "slipstage.yaml").write_text("name: demo", encoding="utf-8")
+    (tmp_path / "slipstage.yml").write_text("name: demo", encoding="utf-8")
+    with pytest.raises(ManifestError, match=r"both slipstage.yaml and slipstage.yml"):
+        find_manifest(tmp_path)
+    with pytest.raises(InvalidManifestError) as error:
+        load(tmp_path / "slipstage.yaml")
+    assert error.value.source == tmp_path / "slipstage.yaml"
+
+
+def test_check_stage_applies_plugin_rules(tmp_path: Path) -> None:
+    manifest = Manifest.model_validate(
+        {
+            "name": "Demo",
+            "description": "test",
+            "from": {"distro": "debian", "release": "lts"},
+            "build": {"apps": {"plugin": "dnf", "packages": ["git"]}},
+        }
+    )
+    with pytest.raises(InvalidManifestError, match="installs packages with apt"):
+        check(manifest, tmp_path / "slipstage.yaml")
+
+
+def test_target_validates_repository_and_tag_inputs() -> None:
+    result = target("ghcr.io/example/demo", ["latest", "v1.2"])
+    assert str(result.repository) == "ghcr.io/example/demo"
+    assert result.tags == ["latest", "v1.2"]
+    with pytest.raises(PushError, match="has no registry"):
+        target("example/demo", ["latest"])
+    with pytest.raises(PushError, match="String should match pattern"):
+        target("ghcr.io/example/demo", ["bad tag"])
+    with pytest.raises(PushError, match="at least 1 item"):
+        target("ghcr.io/example/demo", [])
+
+
+def test_export_paths_and_metadata_use_manifest_fields(tmp_path: Path) -> None:
+    manifest = Manifest.model_validate(
+        {
+            "name": "Demo OS",
+            "version": "2.0",
+            "description": "demo",
+            "license": "MIT",
+            "links": {"website": "https://example.com", "source-code": "https://github.com/example/demo"},
+            "from": {"distro": "debian", "release": "lts"},
+        }
+    )
+    expected = tmp_path / f"demo-os_2.0{SUFFIX}"
+    assert _path(manifest, tmp_path) == expected
+    annotations = _annotations(manifest)
+    assert annotations["org.opencontainers.image.title"] == "Demo OS"
+    assert annotations["org.opencontainers.image.licenses"] == "MIT"
+    assert annotations["org.opencontainers.image.url"] == "https://example.com/"
+    assert annotations["org.opencontainers.image.source"] == "https://github.com/example/demo"
+    assert Repository.model_validate("ghcr.io/example/demo").name == "example/demo"
+
+
+def test_export_find_reports_missing_disk(tmp_path: Path) -> None:
+    manifest = Manifest.model_validate(
+        {"name": "Demo", "description": "test", "from": {"distro": "debian", "release": "lts"}}
+    )
+    with pytest.raises(ExportError, match="build it first"):
+        asyncio.run(find(manifest, tmp_path))

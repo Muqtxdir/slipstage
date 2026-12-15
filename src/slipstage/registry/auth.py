@@ -5,7 +5,7 @@ Answering a registry's Basic or Bearer challenge.
 
 from http import HTTPStatus
 
-from aiohttp import BasicAuth, ClientSession
+from aiohttp import ClientSession
 from pydantic import BaseModel, SecretStr, ValidationError
 from yarl import URL
 
@@ -55,8 +55,10 @@ async def fetch_token(
     """
     logger.debug("fetching a token from {} for {}", realm, " ".join(scopes))
     query: dict[str, str | list[str]] = {"scope": scopes} | ({"service": service} if service else {})
+    login = credential.basic()
+    headers = {"Authorization": login} if login else {}
     # Keep the login on the checked realm
-    async with session.get(realm, params=query, auth=credential.basic(), allow_redirects=False) as response:
+    async with session.get(realm, params=query, headers=headers, allow_redirects=False) as response:
         body = await response.read()
     if response.status != HTTPStatus.OK:
         service_at = f"the token service at {realm}"
@@ -78,9 +80,9 @@ async def authorize(session: ClientSession, credential: Credential, origin: URL,
     """
     The `Authorization` answering `header`'s challenge.
     """
-    match parse_challenge(header), credential:
-        case ("basic", _), Credential(username=str() as username, password=SecretStr() as password):
-            return BasicAuth(username, password.get_secret_value()).encode()
+    match parse_challenge(header), credential.basic():
+        case ("basic", _), str(login):
+            return login
         case ("basic", _), _:
             msg = f"{origin} wants a username and password, and no login was found: run `slipstage auth login`"
             raise RegistryError(msg)

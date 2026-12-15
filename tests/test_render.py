@@ -1,49 +1,55 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""
-The render stage: Containerfiles compared with golden files, and the helpers every RUN is written with.
-"""
 
 import json
 from pathlib import Path
 
 import pytest
+from pytest_regressions.file_regression import FileRegressionFixture
 
-from slipstage.core.render import cache, render, run
-from slipstage.enums import Engine
+from slipstage.enums import Engine, Registry
 from slipstage.manifest import Manifest
+from slipstage.plugins.base import Copy, Mount, Run
+from slipstage.stages.build.render import mount, render, write
 
 CONTAINERFILES = Path(__file__).parent / "containerfiles"
 
 
 @pytest.mark.parametrize("engine", list(Engine))
-@pytest.mark.parametrize("name", ["base-only"])
-def test_matches_its_golden_file(name: str, engine: Engine) -> None:
+@pytest.mark.parametrize("name", ["base-only", "debian", "fedora", "archlinux"])
+def test_matches_its_golden_file(name: str, engine: Engine, file_regression: FileRegressionFixture) -> None:
+    """After an intended change, `pytest --force-regen` rewrites the files: review their diff."""
     manifest = Manifest.from_yaml((CONTAINERFILES / f"{name}.yaml").read_text(encoding="utf-8"))
     golden = CONTAINERFILES / f"{name}.{engine}.Containerfile"
-    assert render(manifest, engine) == golden.read_text(encoding="utf-8")
+    file_regression.check(render(manifest, engine, Registry.GHCR), fullpath=golden)
 
 
-def test_run_is_exec_form_under_what_its_for() -> None:
-    assert run(["apt-get", "install", "git"], what="build.apps") == '# build.apps\nRUN ["apt-get", "install", "git"]'
+def test_mount_formats_cache_and_tmpfs_per_engine() -> None:
+    assert mount(Mount(target="/cache", cache="apt"), Engine.DOCKER) == (
+        "--mount=type=cache,id=apt,target=/cache,sharing=locked"
+    )
+    assert mount(Mount(target="/tmp"), Engine.DOCKER) == "--mount=type=tmpfs,target=/tmp"
+    assert mount(Mount(target="/tmp", size="2g"), Engine.DOCKER) == "--mount=type=tmpfs,target=/tmp,size=2g"
+    assert mount(Mount(target="/tmp", size="2g"), Engine.PODMAN) == "--mount=type=tmpfs,target=/tmp,tmpfs-size=2g"
 
 
-def test_run_sets_its_environment_with_env() -> None:
-    assert run(["true"], what="x", env=["A=1", "B=2"]).endswith('RUN ["env", "A=1", "B=2", "true"]')
-
-
-def test_run_puts_each_mount_on_its_own_line() -> None:
-    assert run(["true"], what="x", mounts=["--mount=a", "--mount=b"]) == (
-        '# x\nRUN --mount=a \\\n    --mount=b \\\n    ["true"]'
+def test_write_handles_run_shell_mounts_and_copy() -> None:
+    run = Run(
+        what="build.tools",
+        argv=["echo hello", "world"],
+        shell=True,
+        env={"A": "1"},
+        mounts=[Mount(target="/tmp")],
+    )
+    assert write(run, Engine.DOCKER) == (
+        "# build.tools\nRUN --mount=type=tmpfs,target=/tmp \\\n"
+        '    ["env", "A=1", "sh", "-euxo", "pipefail", "-c", "echo hello", "sh", "world"]'
+    )
+    assert write(Copy(stage="other", source="/src", target="/dst"), Engine.DOCKER) == (
+        "COPY --link --from=other /src /dst"
     )
 
 
-@pytest.mark.parametrize("value", ["a; rm -rf /", 'say "hi"', "$(id)", "café"])
-def test_run_keeps_each_value_one_argument(value: str) -> None:
-    command = run(["echo", value], what="x").removeprefix("# x\nRUN ")
-    assert json.loads(command) == ["echo", value]
-
-
-def test_cache_mount() -> None:
-    assert cache("/var/cache/apt", "slipstage-apt") == (
-        "--mount=type=cache,id=slipstage-apt,target=/var/cache/apt,sharing=locked"
-    )
+def test_run_keeps_values_as_individual_json_arguments() -> None:
+    command = write(Run(what="x", argv=["echo", 'say "hi"', "$(id)", "café"]), Engine.DOCKER)
+    encoded = command.removeprefix("# x\nRUN ")
+    assert json.loads(encoded) == ["echo", 'say "hi"', "$(id)", "café"]

@@ -2,21 +2,23 @@
 """
 The manifest model, read from slipstage.yaml. It describes one system built on one base.
 
-In slipstage.yaml:
+Example ``slipstage.yaml``:
 
-    name: zarya
-    description: a desktop
-    version: 1.0
-    license: GPL-3.0-or-later
-    from:
-      distro: debian
-      release: lts
-    arch: amd64
-    build:
-      tools:
-        plugin: apt
-        packages:
-          - git
+.. code-block:: yaml
+
+   name: zarya
+   description: a desktop
+   version: 1.0
+   license: GPL-3.0-or-later
+   from:
+     distro: debian
+     release: lts
+   arch: amd64
+   build:
+     tools:
+       plugin: apt
+       packages:
+         - git
 """
 
 import re

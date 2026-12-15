@@ -1,0 +1,19 @@
+name: Fedora
+description: dnf, and snaps with the classic link
+arch: arm64
+
+from:
+  distro: fedora
+  release: latest
+
+build:
+  tools:
+    plugin: dnf
+    packages:
+      - git
+      - "@kde-desktop-environment"
+
+  apps:
+    plugin: snap
+    packages:
+      - firefox

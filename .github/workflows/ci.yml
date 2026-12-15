@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    permissions:
+      contents: read
+      pull-requests: write  # for the coverage comment
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13", "3.14", "3.15"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          version: latest
+      - run: uv python install ${{ matrix.python-version }}
+      - uses: actions/cache@v6
+        with:
+          path: .venv
+          key: ${{ runner.os }}-py${{ matrix.python-version }}-${{ github.workflow }}-${{ hashFiles('uv.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-py${{ matrix.python-version }}-${{ github.workflow }}-
+      - run: uv sync --python ${{ matrix.python-version }} --locked --group dev
+      - run: uv run pytest --cov=slipstage --cov-report=term-missing
+      - name: Report the coverage
+        if: ${{ !cancelled() && matrix.python-version == '3.12' }}
+        run: |
+          {
+            echo "## Coverage"
+            echo
+            uv run coverage report --format=markdown --fail-under=0
+          } > coverage.md
+          cat coverage.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Comment the coverage
+        # Pull requests from forks can't be commented on
+        if: ${{ !cancelled() && matrix.python-version == '3.12' && github.event.pull_request.head.repo.full_name == github.repository }}
+        uses: marocchino/sticky-pull-request-comment@v4.0.2
+        with:
+          header: coverage
+          path: coverage.md
+
+  lint-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          version: latest
+      - run: uv python install 3.12
+      - uses: actions/cache@v6
+        with:
+          path: .venv
+          key: ${{ runner.os }}-py312-${{ github.workflow }}-${{ hashFiles('uv.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-py312-${{ github.workflow }}-
+      - run: uv sync --python 3.12 --locked --group dev
+      - run: uv run ruff check --output-format=github .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv build

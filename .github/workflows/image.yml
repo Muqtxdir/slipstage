@@ -1,0 +1,26 @@
+name: Container image
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    uses: Muqtxdir/gh-ci/.github/workflows/build-docker-image.yml@main
+    with:
+      context: .
+      image: ghcr.io/slipstage/slipstage:${{ github.ref == 'refs/heads/main' && 'latest' || 'dev' }}
+      amd64: true
+      arm64: true
+      push: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+    secrets:
+      registry-auth: |
+        - registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}

@@ -44,14 +44,13 @@ def test_defaults_are_the_common_case() -> None:
     distro = BaseDistro(name=Distro.DEBIAN, package_manager=PackageManager.APT)
     assert distro.releases == ALL_RELEASES
     assert distro.platforms == ALL_ARCHES
-    assert distro.primary_registry is Registry.GHCR
-    assert distro.secondary_registry is Registry.QUAY
     assert not distro.snapd
+    assert not distro.snap_link
     assert not distro.flatpak
 
 
-def test_image_comes_from_the_primary_registry_unless_told() -> None:
-    assert FEDORA.image(Release.LATEST) == "ghcr.io/slipstage/images/fedora:latest"
+def test_image_uses_the_requested_registry() -> None:
+    assert FEDORA.image(Release.LATEST, Registry.GHCR) == "ghcr.io/slipstage/images/fedora:latest"
     assert FEDORA.image(Release.LATEST, Registry.QUAY) == "quay.io/slipstage/images/fedora:latest"
 
 

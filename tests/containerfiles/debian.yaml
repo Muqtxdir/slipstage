@@ -1,0 +1,31 @@
+name: Debian
+description: every plugin debian has
+
+from:
+  distro: debian
+  release: lts
+
+build:
+  tools:
+    plugin: apt
+    environment:
+      INITRD: "Yes"
+    packages:
+      - git
+      - curl
+
+  apps:
+    plugin: snap
+    packages:
+      - firefox
+      - hello//edge
+
+  more-apps:
+    plugin: snap
+    packages:
+      - code
+
+  desktop:
+    plugin: flatpak
+    packages:
+      - org.gnome.Calculator

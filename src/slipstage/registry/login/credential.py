@@ -3,7 +3,7 @@
 A registry login.
 """
 
-from aiohttp import BasicAuth
+from aiohttp import encode_basic_auth
 from pydantic import BaseModel, ConfigDict, SecretStr
 
 
@@ -24,12 +24,12 @@ class Credential(BaseModel):
         """
         return not (self.username or self.password)
 
-    def basic(self) -> BasicAuth | None:
+    def basic(self) -> str | None:
         """
-        The login as Basic auth, if complete.
+        The login as a Basic `Authorization`, if complete.
         """
         if self.username and self.password:
-            return BasicAuth(self.username, self.password.get_secret_value())
+            return encode_basic_auth(self.username, self.password.get_secret_value())
         return None
 
 

@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+import pytest
+
+from slipstage.enums import Arch, PluginName
+from slipstage.errors import InvalidManifestError
+from slipstage.manifest import Manifest
+
+YAML = """\
+name: My Desktop
+description: A test system
+license: gpl-3.0-or-later
+from:
+  distro: debian
+  release: lts
+build:
+  tools:
+    plugin: apt
+    environment:
+      LANG: C.UTF-8
+    packages:
+      - git
+  apps:
+    plugin: snap
+    packages:
+      - firefox//edge
+"""
+
+
+def test_manifest_normalizes_fields_and_selects_steps() -> None:
+    manifest = Manifest.from_yaml(YAML)
+    assert manifest.slug == "my-desktop"
+    assert manifest.license == "GPL-3.0-or-later"
+    assert manifest.arch is Arch.AMD64
+    assert list(manifest.steps_of(PluginName.APT)) == ["tools"]
+    assert list(manifest.steps_of(PluginName.SNAP)) == ["apps"]
+    assert manifest.steps_of(PluginName.FLATPAK) == {}
+    assert manifest.build["tools"].environment == {"LANG": "C.UTF-8"}
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("name: [", "line 1, column"),
+        ("[]", "Input should be a valid dictionary"),
+        (YAML.replace("license: gpl-3.0-or-later", "license: not-a-license"), "not an SPDX license expression"),
+        (YAML.replace("plugin: apt", "plugin: invalid"), "plugin 'invalid' is not one of"),
+    ],
+)
+def test_from_yaml_reports_parse_and_validation_problems(text: str, message: str) -> None:
+    with pytest.raises(InvalidManifestError, match=message):
+        Manifest.from_yaml(text)
+
+
+def test_from_yaml_accumulates_field_errors() -> None:
+    with pytest.raises(InvalidManifestError) as error:
+        Manifest.from_yaml("name: !!str\nfrom:\n  distro: fedora\n  release: lts\n")
+    assert len(error.value.problems) > 1
+    assert "slipstage.yaml" in str(error.value)
+
+
+def test_manifest_rejects_an_unsupported_architecture() -> None:
+    with pytest.raises(InvalidManifestError, match="not found"):
+        text = YAML.replace("from:", "arch: arm64\nfrom:", 1).replace("distro: debian", "distro: archlinux")
+        Manifest.from_yaml(text)
